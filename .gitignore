@@ -1,1 +1,8 @@
 /TestData/
+
+**/bin/
+**/obj/
+**/node_modules/
+**/.angular/
+**/dist/
+**/photo-manager.db*

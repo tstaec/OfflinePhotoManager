@@ -1,0 +1,6 @@
+@PhotoManager.Api_HostAddress = http://localhost:5062
+
+GET {{PhotoManager.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,13 @@
+<main class="welcome">
+  <section class="welcome-card" aria-labelledby="welcome-title">
+    <p class="eyebrow">Photo Manager</p>
+    <h1 id="welcome-title">{{ message() }}</h1>
+    <p class="description">
+      Your photo library starts here. The application is connected to its local
+      .NET API.
+    </p>
+    @if (connectionError(); as error) {
+      <p class="error" role="alert">{{ error }}</p>
+    }
+  </section>
+</main>
