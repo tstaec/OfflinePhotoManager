@@ -16,6 +16,7 @@ Build a Linux-compatible photo management application for reviewing and organizi
 
 - The default library mode keeps original photos in their existing locations. Store the catalog, albums, ratings, tags, and other app-managed data separately; do not move, rename, modify, or delete originals as a side effect of scanning, organizing, or reviewing.
 - Treat scanned paths and image metadata as untrusted input. Validate paths and avoid exposing arbitrary file-system access through the API.
+- The approved local folder picker may enumerate directory names only; skip symbolic links, exclude `/proc`, `/sys`, and `/dev`, and keep scans behind their separate explicit confirmation.
 - Make indexing idempotent and resilient to files being moved, becoming unavailable, or changing during a scan. Report failures rather than silently treating them as successful imports.
 - Preserve original metadata. Account for EXIF orientation when displaying and analyzing images, and avoid rewriting image files to correct their display orientation.
 - Generate thumbnails or other derived data separately from originals and make their storage and regeneration behavior clear.

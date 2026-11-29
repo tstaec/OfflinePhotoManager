@@ -6,3 +6,6 @@
 **/.angular/
 **/dist/
 **/photo-manager.db*
+**/catalog.db*
+**/selected-library.txt
+**/thumbnails/

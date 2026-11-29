@@ -1,13 +1,315 @@
-<main class="welcome">
-  <section class="welcome-card" aria-labelledby="welcome-title">
-    <p class="eyebrow">Photo Manager</p>
-    <h1 id="welcome-title">{{ message() }}</h1>
-    <p class="description">
-      Your photo library starts here. The application is connected to its local
-      .NET API.
-    </p>
-    @if (connectionError(); as error) {
-      <p class="error" role="alert">{{ error }}</p>
+<main class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Photo Manager home">
+      <span class="brand-mark" aria-hidden="true">P</span>
+      <span>Photo Manager</span>
+    </a>
+    <div class="topbar-actions">
+      <button class="secondary-button" type="button" (click)="openLibraryPicker()">
+        Choose library
+      </button>
+      <div class="topbar-status" aria-live="polite">
+        <span class="status-dot" [class.status-dot--ready]="library()?.isConfigured"></span>
+        {{ library()?.isConfigured ? 'Library ready' : 'Setup required' }}
+      </div>
+    </div>
+  </header>
+
+  <section class="workspace" aria-labelledby="page-title">
+    <div class="page-heading">
+      <div>
+        <p class="eyebrow">Your collection</p>
+        <h1 id="page-title">Browse photos</h1>
+        @if (library()?.isConfigured) {
+          <p class="subtitle">
+            {{ library()?.folderName }} · {{ library()?.mediaCount }} items indexed
+          </p>
+        } @else {
+          <p class="subtitle">Your originals stay right where they are.</p>
+        }
+      </div>
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+        (click)="requestScanConfirmation()"
+      >
+        @if (isStartingScan()) {
+          Starting…
+        } @else {
+          Scan library
+        }
+      </button>
+    </div>
+
+    @if (!library()?.isConfigured) {
+      <section class="setup-notice" aria-labelledby="setup-title">
+        <div class="notice-icon" aria-hidden="true">i</div>
+        <div>
+          <h2 id="setup-title">Choose a library folder to get started</h2>
+          <p>
+            No folder is selected yet. Choose one from the library menu. Scanning
+            reads files and stores catalog data and previews separately.
+          </p>
+          <p>Catalog and preview data are stored in <code>~/.local/share/photo-manager</code> by default.</p>
+          <button class="secondary-button" type="button" (click)="openLibraryPicker()">
+            Browse folders
+          </button>
+          <p class="safety-note">The app will not scan until you explicitly start it.</p>
+        </div>
+      </section>
+    }
+
+    @if (isLibraryPickerOpen()) {
+      <div class="dialog-backdrop">
+        <section
+          class="library-picker-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="library-picker-title"
+        >
+          <div class="library-picker-heading">
+            <div>
+              <p class="eyebrow">Library menu</p>
+              <h2 id="library-picker-title">Choose a photo folder</h2>
+            </div>
+            <button
+              class="text-button"
+              type="button"
+              aria-label="Close folder picker"
+              (click)="closeLibraryPicker()"
+            >
+              Close
+            </button>
+          </div>
+          <p class="picker-description">
+            Browse folders on this computer. The picker lists directory names only;
+            it does not read photo files. Scanning requires a separate confirmation.
+          </p>
+          <div class="directory-toolbar">
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!directoryListing()?.parentPath || isBrowsingDirectories()"
+              (click)="browseTo(directoryListing()!.parentPath!)"
+            >
+              Up
+            </button>
+            <code class="directory-current-path">
+              {{
+                directoryListing()?.path ??
+                  (isBrowsingDirectories() ? 'Loading folders…' : currentBrowsePath())
+              }}
+            </code>
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="isBrowsingDirectories()"
+              (click)="browseTo('/')"
+            >
+              Start at /
+            </button>
+          </div>
+          @if (libraryPickerError()) {
+            <p class="error-banner" role="alert">{{ libraryPickerError() }}</p>
+          }
+          @if (isBrowsingDirectories()) {
+            <div class="directory-list-status" aria-live="polite">Loading folders…</div>
+          } @else if (directoryListing(); as listing) {
+            <div class="directory-list" aria-label="Subfolders">
+              @for (directory of listing.directories; track directory.path) {
+                <button
+                  class="directory-item"
+                  type="button"
+                  (click)="browseTo(directory.path)"
+                >
+                  <span class="directory-kind" aria-hidden="true">DIR</span>
+                  <span>{{ directory.name }}</span>
+                </button>
+              } @empty {
+                <p class="directory-list-status">No accessible subfolders here.</p>
+              }
+            </div>
+          }
+          <div class="dialog-actions">
+            <button class="secondary-button" type="button" (click)="closeLibraryPicker()">
+              Cancel
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="!directoryListing() || isBrowsingDirectories() || isSelectingLibrary()"
+              (click)="selectCurrentLibrary()"
+            >
+              {{ isSelectingLibrary() ? 'Selecting…' : 'Use this folder' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (isScanConfirmationOpen() && library(); as configuredLibrary) {
+      <div class="dialog-backdrop">
+        <section
+          class="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="scan-confirm-title"
+        >
+          <p class="eyebrow">Read-only scan</p>
+          <h2 id="scan-confirm-title">Scan this photo folder?</h2>
+          <p class="scan-path">{{ configuredLibrary.rootPath }}</p>
+          <p>
+            The scan reads files under this folder. It records this library path,
+            relative media paths, file sizes and dates, image dimensions, EXIF
+            capture dates, exact-file hashes, and processing errors. It creates
+            JPEG previews in the app data folder:
+            <code>{{ configuredLibrary.dataDirectory }}</code>.
+          </p>
+          <p class="safety-note">
+            Originals are not moved, renamed, rewritten, or deleted. Unsupported or
+            unreadable files are reported as issues.
+          </p>
+          <div class="dialog-actions">
+            <button class="secondary-button" type="button" (click)="closeScanConfirmation()">
+              Not now
+            </button>
+            <button class="primary-button" type="button" (click)="startScan()">
+              Confirm and scan
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (scan(); as job) {
+      <section class="scan-panel" aria-live="polite" aria-label="Library scan progress">
+        <div class="scan-panel__main">
+          <div class="scan-spinner" [class.scan-spinner--stopped]="job.status !== 'Running' && job.status !== 'Queued'" aria-hidden="true"></div>
+          <div>
+            <strong>
+              @switch (job.status) {
+                @case ('Queued') { Scan queued }
+                @case ('Running') { Scanning library }
+                @case ('Completed') { Scan complete }
+                @case ('Cancelled') { Scan cancelled }
+                @case ('Interrupted') { Scan interrupted }
+                @default { Scan failed }
+              }
+            </strong>
+            <p>
+              {{ job.processedCount }} of {{ job.discoveredCount }} items processed
+              · {{ job.failedCount }} issues
+            </p>
+            @if (job.errorMessage) {
+              <p class="inline-error">{{ job.errorMessage }}</p>
+            }
+            @if (scanError()) {
+              <p class="inline-error" role="alert">{{ scanError() }}</p>
+            }
+          </div>
+        </div>
+        @if (job.status === 'Running' || job.status === 'Queued') {
+          <button class="text-button" type="button" (click)="cancelScan()">Cancel scan</button>
+        }
+      </section>
+    }
+
+    @if (error()) {
+      <p class="error-banner" role="alert">{{ error() }}</p>
+    }
+    @if (libraryError()) {
+      <p class="error-banner" role="alert">{{ libraryError() }}</p>
+    }
+
+    <div class="collection-toolbar">
+      <div>
+        <h2>All media</h2>
+        @if (photos(); as result) {
+          <p>{{ result.totalCount }} items</p>
+        }
+      </div>
+      <p class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> change page</p>
+    </div>
+
+    @if (isLoading()) {
+      <div class="empty-state" aria-live="polite">
+        <div class="empty-icon" aria-hidden="true">…</div>
+        <h2>Loading your collection</h2>
+        <p>Connecting to the local photo catalog.</p>
+      </div>
+    } @else if (photos()?.items?.length) {
+      <div class="media-grid">
+        @for (photo of photos()!.items; track photo.id) {
+          <article class="media-card">
+            <div class="media-card__preview">
+              @if (photo.thumbnailUrl) {
+                <img
+                  [src]="photo.thumbnailUrl"
+                  [alt]="photo.fileName"
+                  loading="lazy"
+                />
+              } @else {
+                <div class="preview-placeholder">
+                  <span>{{ photo.mediaType === 'video' ? 'VIDEO' : 'PREVIEW UNAVAILABLE' }}</span>
+                  @if (photo.processingError) {
+                    <small>{{ photo.processingError }}</small>
+                  }
+                </div>
+              }
+            </div>
+            <div class="media-card__details">
+              <h3 [title]="photo.relativePath">{{ photo.fileName }}</h3>
+              <p class="media-card__path" [title]="photo.relativePath">{{ photo.relativePath }}</p>
+              <div class="media-card__meta">
+                <span>
+                  {{ photo.width && photo.height ? photo.width + ' × ' + photo.height : photo.mediaType }}
+                </span>
+                <span>{{ formatFileSize(photo.fileSize) }}</span>
+              </div>
+              <p class="media-card__date">
+                {{ (photo.dateTakenUtc || photo.lastModifiedUtc) | date: 'mediumDate' }}
+                @if (!photo.dateTakenUtc) {
+                  <span>· file date</span>
+                }
+              </p>
+            </div>
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="empty-state">
+        <div class="empty-icon" aria-hidden="true">▧</div>
+        @if (library()?.isConfigured) {
+          <h2>Your catalog is ready for its first scan</h2>
+          <p>Start a scan to index media and create separate previews. Original files are read-only.</p>
+        } @else {
+          <h2>Your collection will appear here</h2>
+          <p>Configure a folder above. Nothing will be scanned until you start a scan.</p>
+        }
+      </div>
+    }
+
+    @if (photos()?.totalCount) {
+      <nav class="pagination" aria-label="Photo pages">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!hasPreviousPage || isLoading()"
+          (click)="previousPage()"
+        >
+          Previous
+        </button>
+        <span>Page {{ currentPage() }} of {{ totalPages }}</span>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!hasNextPage || isLoading()"
+          (click)="nextPage()"
+        >
+          Next
+        </button>
+      </nav>
     }
   </section>
 </main>
