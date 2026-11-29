@@ -19,7 +19,9 @@
     <div class="page-heading">
       <div>
         <p class="eyebrow">Your collection</p>
-        <h1 id="page-title">Browse photos</h1>
+        <h1 id="page-title">
+          {{ viewingMarkedForDeletion() ? 'Marked for deletion' : 'Browse photos' }}
+        </h1>
         @if (library()?.isConfigured) {
           <p class="subtitle">
             {{ library()?.folderName }} · {{ library()?.mediaCount }} items indexed
@@ -28,18 +30,44 @@
           <p class="subtitle">Your originals stay right where they are.</p>
         }
       </div>
-      <button
-        class="primary-button"
-        type="button"
-        [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running'"
-        (click)="requestScanConfirmation()"
-      >
-        @if (isStartingScan()) {
-          Starting…
-        } @else {
-          Scan library
-        }
-      </button>
+      <div class="page-heading-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!library()?.isConfigured"
+          (click)="toggleMarkedForDeletion()"
+        >
+          {{ viewingMarkedForDeletion() ? 'Browse photos' : 'Marked for deletion' }}
+        </button>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!library()?.isConfigured || isStartingQualityAnalysis() || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+          (click)="requestQualityAnalysisConfirmation()"
+        >
+          Check photo quality
+        </button>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!library()?.isConfigured || isStartingDuplicateAnalysis() || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+          (click)="requestDuplicateAnalysisConfirmation()"
+        >
+          Find duplicates
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running'"
+          (click)="requestScanConfirmation()"
+        >
+          @if (isStartingScan()) {
+            Starting…
+          } @else {
+            Scan library
+          }
+        </button>
+      </div>
     </div>
 
     @if (!library()?.isConfigured) {
@@ -170,12 +198,148 @@
             Originals are not moved, renamed, rewritten, or deleted. Unsupported or
             unreadable files are reported as issues.
           </p>
+          <label class="duplicate-consent">
+            <input
+              type="checkbox"
+              [checked]="forceFullVerification()"
+              (change)="updateFullVerification($event)"
+            />
+            <span>
+              Reprocess every file for full verification. By default, unchanged
+              files with matching size and modification time are skipped; changes
+              that preserve both values require this option to detect.
+            </span>
+          </label>
           <div class="dialog-actions">
             <button class="secondary-button" type="button" (click)="closeScanConfirmation()">
               Not now
             </button>
             <button class="primary-button" type="button" (click)="startScan()">
               Confirm and scan
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (isDuplicateConfirmationOpen() && library(); as configuredLibrary) {
+      <div class="dialog-backdrop">
+        <section
+          class="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="duplicate-confirm-title"
+        >
+          <p class="eyebrow">Local duplicate analysis</p>
+          <h2 id="duplicate-confirm-title">Analyze this photo library?</h2>
+          <p class="scan-path">{{ configuredLibrary.rootPath }}</p>
+          <p>
+            This analysis reads indexed image files in the selected library. Exact
+            copies are compared by SHA-256. Visual suggestions use a rotation-aware
+            perceptual hash; a match can be reported when the minimum Hamming
+            distance is 4 bits or less out of 63.
+          </p>
+          <p>
+            Synthetic checks found the exact copy, a resized copy, and a
+            right-angle rotated copy, while leaving an unrelated image unmatched.
+            No real library was used to calibrate these results.
+          </p>
+          <p>
+            For large collections, the review list keeps one qualifying visual
+            match per distinct file content rather than generating every possible
+            pair. Exact copies are still grouped together.
+          </p>
+          <p>
+            It may use substantial CPU and can be cancelled. Signatures and
+            suggestions stay in the local catalog. Results are suggestions for
+            your review, not proof that photos are interchangeable.
+          </p>
+          <p class="safety-note">
+            Originals are never moved, modified, overwritten, or deleted. The app
+            will not take any action on a suggested pair.
+          </p>
+          <label class="duplicate-consent">
+            <input
+              type="checkbox"
+              [checked]="duplicateAnalysisConsent()"
+              (change)="updateDuplicateAnalysisConsent($event)"
+            />
+            <span>
+              I understand this analyzes the selected library and that matches
+              are suggestions only.
+            </span>
+          </label>
+          <div class="dialog-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              (click)="closeDuplicateAnalysisConfirmation()"
+            >
+              Not now
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="!duplicateAnalysisConsent() || isStartingDuplicateAnalysis()"
+              (click)="startDuplicateAnalysis()"
+            >
+              {{ isStartingDuplicateAnalysis() ? 'Starting…' : 'Confirm and analyze' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
+    @if (isQualityConfirmationOpen() && library(); as configuredLibrary) {
+      <div class="dialog-backdrop">
+        <section
+          class="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quality-confirm-title"
+        >
+          <p class="eyebrow">Local photo quality check</p>
+          <h2 id="quality-confirm-title">Check for blurry or blank photos?</h2>
+          <p class="scan-path">{{ configuredLibrary.rootPath }}</p>
+          <p>
+            This check reads the selected library's indexed images and makes a
+            small, orientation-corrected sample fitting within 256 × 256 pixels.
+            It flags images
+            that are almost entirely black or white, or have a very low sharpness
+            score. On the 8-bit sample, black/white checks require 99.5% of
+            pixels to be at most 5 or at least 250; blur means a sharpness score
+            below 10. Results are heuristic suggestions; dark, bright, or
+            intentionally soft photos can be flagged incorrectly.
+          </p>
+          <p class="safety-note">
+            Originals are only read. No photos are changed, moved, or deleted.
+          </p>
+          <label class="duplicate-consent">
+            <input
+              type="checkbox"
+              [checked]="qualityAnalysisConsent()"
+              (change)="updateQualityAnalysisConsent($event)"
+            />
+            <span>
+              I understand this reads the selected library and only reports
+              suggestions for my review.
+            </span>
+          </label>
+          <div class="dialog-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              (click)="closeQualityAnalysisConfirmation()"
+            >
+              Not now
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="!qualityAnalysisConsent() || isStartingQualityAnalysis()"
+              (click)="startQualityAnalysis()"
+            >
+              {{ isStartingQualityAnalysis() ? 'Starting…' : 'Confirm and check' }}
             </button>
           </div>
         </section>
@@ -199,7 +363,9 @@
             </strong>
             <p>
               {{ job.processedCount }} of {{ job.discoveredCount }} items processed
+              · {{ job.skippedCount }} unchanged skipped
               · {{ job.failedCount }} issues
+              @if (job.forceFullVerification) { · full verification }
             </p>
             @if (job.errorMessage) {
               <p class="inline-error">{{ job.errorMessage }}</p>
@@ -215,22 +381,396 @@
       </section>
     }
 
+    @if (duplicateAnalysis(); as job) {
+      <section
+        class="scan-panel duplicate-analysis-panel"
+        aria-live="polite"
+        aria-label="Duplicate analysis progress"
+      >
+        <div class="scan-panel__main">
+          <div
+            class="scan-spinner"
+            [class.scan-spinner--stopped]="job.status !== 'Running' && job.status !== 'Queued'"
+            aria-hidden="true"
+          ></div>
+          <div>
+            <strong>
+              @switch (job.status) {
+                @case ('Queued') { Duplicate analysis queued }
+                @case ('Running') { Analyzing duplicate candidates }
+                @case ('Completed') { Duplicate analysis complete }
+                @case ('Cancelled') { Duplicate analysis cancelled }
+                @case ('Interrupted') { Duplicate analysis interrupted }
+                @default { Duplicate analysis failed }
+              }
+            </strong>
+            <p>
+              {{ job.processedCount }} of {{ job.discoveredCount }} images analyzed
+              · {{ job.failedCount }} unavailable or changed
+            </p>
+            @if (job.errorMessage) {
+              <p class="inline-error">{{ job.errorMessage }}</p>
+            }
+          </div>
+        </div>
+        @if (job.status === 'Running' || job.status === 'Queued') {
+          <button class="text-button" type="button" (click)="cancelDuplicateAnalysis()">
+            Cancel analysis
+          </button>
+        }
+      </section>
+    }
+
+    @if (qualityAnalysis(); as job) {
+      <section
+        class="scan-panel quality-analysis-panel"
+        aria-live="polite"
+        aria-label="Photo quality check progress"
+      >
+        <div class="scan-panel__main">
+          <div
+            class="scan-spinner"
+            [class.scan-spinner--stopped]="job.status !== 'Running' && job.status !== 'Queued'"
+            aria-hidden="true"
+          ></div>
+          <div>
+            <strong>
+              @switch (job.status) {
+                @case ('Queued') { Photo quality check queued }
+                @case ('Running') { Checking photo quality }
+                @case ('Completed') { Photo quality check complete }
+                @case ('Cancelled') { Photo quality check cancelled }
+                @case ('Interrupted') { Photo quality check interrupted }
+                @default { Photo quality check failed }
+              }
+            </strong>
+            <p>
+              {{ job.processedCount }} of {{ job.discoveredCount }} images checked
+              · {{ job.foundCount }} flagged
+              · {{ job.failedCount }} unavailable or changed
+            </p>
+            @if (job.errorMessage) {
+              <p class="inline-error">{{ job.errorMessage }}</p>
+            }
+          </div>
+        </div>
+        @if (job.status === 'Running' || job.status === 'Queued') {
+          <button class="text-button" type="button" (click)="cancelQualityAnalysis()">
+            Cancel check
+          </button>
+        }
+      </section>
+    }
+
     @if (error()) {
       <p class="error-banner" role="alert">{{ error() }}</p>
     }
     @if (libraryError()) {
       <p class="error-banner" role="alert">{{ libraryError() }}</p>
     }
+    @if (duplicateError()) {
+      <p class="error-banner" role="alert">{{ duplicateError() }}</p>
+    }
+    @if (qualityError()) {
+      <p class="error-banner" role="alert">{{ qualityError() }}</p>
+    }
+    @if (collectionActionError()) {
+      <p class="error-banner" role="alert">{{ collectionActionError() }}</p>
+    }
+
+    @if (duplicateAnalysis()?.status === 'Completed' && duplicateSuggestions(); as result) {
+      <details class="duplicate-review" aria-labelledby="duplicate-review-title">
+        <summary>
+          <div class="duplicate-review-heading">
+            <div>
+              <p class="eyebrow">Human review</p>
+              <h2 id="duplicate-review-title">Suggested duplicate pairs</h2>
+              <p>
+                {{ result.totalCount }} suggestions · exact copies first, then visual
+                matches. Nothing is changed automatically.
+              </p>
+            </div>
+            @if (isLoadingDuplicateSuggestions()) {
+              <span aria-live="polite">Loading suggestions…</span>
+            }
+          </div>
+        </summary>
+        @if (result.items.length) {
+          <div class="duplicate-pair-list">
+            @for (suggestion of result.items; track suggestion.id) {
+              <article class="duplicate-pair">
+                <div class="duplicate-pair-photos">
+                  @for (photo of [suggestion.first, suggestion.second]; track photo.id) {
+                    <div class="duplicate-photo">
+                      <img [src]="photo.thumbnailUrl" [alt]="photo.fileName" loading="lazy" />
+                      <div class="duplicate-photo-details">
+                        <a
+                          [href]="photo.originalUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {{ photo.fileName }}
+                        </a>
+                        <p [title]="photo.relativePath">{{ photo.relativePath }}</p>
+                        <span>
+                          {{ photo.width && photo.height ? photo.width + ' × ' + photo.height : 'Dimensions unavailable' }}
+                          · {{ formatFileSize(photo.fileSize) }}
+                        </span>
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          [disabled]="updatingPhotoId() === photo.id"
+                          [attr.aria-label]="'Mark for deletion: ' + photo.fileName"
+                          [title]="'Mark for deletion: ' + photo.fileName"
+                          (click)="markForDeletion(photo.id)"
+                        >
+                          <svg
+                            aria-hidden="true"
+                            width="18"
+                            height="18"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          >
+                            <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                            <path d="M10 11v5M14 11v5" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  }
+                </div>
+                <div class="duplicate-pair-review">
+                  <div>
+                    <strong>{{ formatMatchReason(suggestion) }}</strong>
+                    @if (suggestion.reviewDecision === 'Duplicate') {
+                      <span class="review-status review-status--duplicate">Marked as duplicate</span>
+                    } @else if (suggestion.reviewDecision === 'NotDuplicate') {
+                      <span class="review-status review-status--different">Marked as not duplicate</span>
+                    } @else {
+                      <span class="review-status">Needs review</span>
+                    }
+                  </div>
+                  <div class="duplicate-review-actions">
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      [disabled]="reviewingSuggestionId() === suggestion.id"
+                      (click)="reviewSuggestion(suggestion, 'NotDuplicate')"
+                    >
+                      Not a duplicate
+                    </button>
+                    <button
+                      class="primary-button"
+                      type="button"
+                      [disabled]="reviewingSuggestionId() === suggestion.id"
+                      (click)="reviewSuggestion(suggestion, 'Duplicate')"
+                    >
+                      Mark duplicate
+                    </button>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        } @else if (isLoadingDuplicateSuggestions()) {
+          <div class="empty-state" aria-live="polite">
+            <h3>Loading suggestions</h3>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <h3>No duplicate suggestions found</h3>
+            <p>No exact copies or visual matches met the configured threshold.</p>
+          </div>
+        }
+        @if (result.totalCount > result.pageSize) {
+          <nav class="pagination" aria-label="Duplicate suggestion pages">
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!hasPreviousDuplicatePage || isLoadingDuplicateSuggestions()"
+              (click)="loadDuplicateSuggestions(duplicatePage() - 1)"
+            >
+              Previous
+            </button>
+            <span>Page {{ duplicatePage() }} of {{ totalDuplicatePages }}</span>
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!hasNextDuplicatePage || isLoadingDuplicateSuggestions()"
+              (click)="loadDuplicateSuggestions(duplicatePage() + 1)"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      </details>
+    }
+
+    @if (qualityAnalysis()?.status === 'Completed' && qualityIssues(); as result) {
+      <details class="duplicate-review" aria-labelledby="quality-review-title">
+        <summary>
+          <div class="duplicate-review-heading">
+            <div>
+              <p class="eyebrow">Human review</p>
+              <h2 id="quality-review-title">Photo quality suggestions</h2>
+              <p>{{ result.totalCount }} photos flagged · nothing is changed automatically.</p>
+            </div>
+            @if (isLoadingQualityIssues()) {
+              <span aria-live="polite">Loading results…</span>
+            }
+          </div>
+        </summary>
+        @if (result.items.length) {
+          <div class="duplicate-pair-list">
+            @for (issue of result.items; track issue.id) {
+              <article class="duplicate-pair">
+                <div class="duplicate-photo">
+                  <a
+                    [href]="issue.photo.originalUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="'Open original ' + issue.photo.fileName"
+                  >
+                    <img
+                      [src]="issue.photo.thumbnailUrl"
+                      [alt]="issue.photo.fileName"
+                      loading="lazy"
+                    />
+                  </a>
+                  <div class="duplicate-photo-details">
+                    <strong>{{ formatQualityIssue(issue) }}</strong>
+                    <a
+                      [href]="issue.photo.originalUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {{ issue.photo.fileName }}
+                    </a>
+                    <p [title]="issue.photo.relativePath">{{ issue.photo.relativePath }}</p>
+                    <span>
+                      {{ issue.photo.width && issue.photo.height ? issue.photo.width + ' × ' + issue.photo.height : 'Dimensions unavailable' }}
+                      · {{ formatFileSize(issue.photo.fileSize) }}
+                    </span>
+                    <button
+                      class="secondary-button"
+                      type="button"
+                      [disabled]="updatingPhotoId() === issue.photo.id"
+                      [attr.aria-label]="'Mark for deletion: ' + issue.photo.fileName"
+                      [title]="'Mark for deletion: ' + issue.photo.fileName"
+                      (click)="markForDeletion(issue.photo.id)"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                        <path d="M10 11v5M14 11v5" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        } @else if (isLoadingQualityIssues()) {
+          <div class="empty-state" aria-live="polite">
+            <h3>Loading results</h3>
+          </div>
+        } @else {
+          <div class="empty-state">
+            <h3>No quality issues found</h3>
+            <p>No images met the blurry, nearly black, or nearly white thresholds.</p>
+          </div>
+        }
+        @if (result.totalCount > result.pageSize) {
+          <nav class="pagination" aria-label="Photo quality result pages">
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!hasPreviousQualityPage || isLoadingQualityIssues()"
+              (click)="loadQualityIssues(qualityPage() - 1)"
+            >
+              Previous
+            </button>
+            <span>Page {{ qualityPage() }} of {{ totalQualityPages }}</span>
+            <button
+              class="secondary-button"
+              type="button"
+              [disabled]="!hasNextQualityPage || isLoadingQualityIssues()"
+              (click)="loadQualityIssues(qualityPage() + 1)"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      </details>
+    }
 
     <div class="collection-toolbar">
       <div>
-        <h2>All media</h2>
+        <h2>{{ viewingMarkedForDeletion() ? 'Marked for deletion' : 'All media' }}</h2>
         @if (photos(); as result) {
           <p>{{ result.totalCount }} items</p>
         }
       </div>
-      <p class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> change page</p>
+      @if (viewingMarkedForDeletion()) {
+        <p class="keyboard-hint">Only ignored in the app; original files stay untouched.</p>
+      } @else {
+        <p class="keyboard-hint"><kbd>←</kbd><kbd>→</kbd> change page</p>
+      }
     </div>
+
+    <form
+      class="page-heading-actions"
+      aria-label="Filter media by date"
+      (submit)="applyDateFilter($event)"
+    >
+      <label>
+        On date
+        <input
+          type="date"
+          [value]="exactDateFilter()"
+          (input)="updateDateFilter('date', $event)"
+        />
+      </label>
+      <label>
+        From
+        <input
+          type="date"
+          [value]="fromDateFilter()"
+          (input)="updateDateFilter('fromDate', $event)"
+        />
+      </label>
+      <label>
+        Through
+        <input
+          type="date"
+          [value]="toDateFilter()"
+          (input)="updateDateFilter('toDate', $event)"
+        />
+      </label>
+      <button class="secondary-button" type="submit">Apply</button>
+      <button class="secondary-button" type="button" (click)="clearDateFilter()">
+        Clear
+      </button>
+    </form>
+    <p class="keyboard-hint">
+      Date filters use the capture date when available, otherwise the file date.
+    </p>
+    @if (dateFilterError()) {
+      <p class="error-banner" role="alert">{{ dateFilterError() }}</p>
+    }
 
     @if (isLoading()) {
       <div class="empty-state" aria-live="polite">
@@ -244,11 +784,14 @@
           <article class="media-card">
             <div class="media-card__preview">
               @if (photo.thumbnailUrl) {
-                <img
-                  [src]="photo.thumbnailUrl"
-                  [alt]="photo.fileName"
-                  loading="lazy"
-                />
+                <button
+                  class="media-card__zoom"
+                  type="button"
+                  [attr.aria-label]="'Enlarge ' + photo.fileName"
+                  (click)="openPhoto(photo)"
+                >
+                  <img [src]="photo.thumbnailUrl" [alt]="photo.fileName" loading="lazy" />
+                </button>
               } @else {
                 <div class="preview-placeholder">
                   <span>{{ photo.mediaType === 'video' ? 'VIDEO' : 'PREVIEW UNAVAILABLE' }}</span>
@@ -260,7 +803,19 @@
             </div>
             <div class="media-card__details">
               <h3 [title]="photo.relativePath">{{ photo.fileName }}</h3>
-              <p class="media-card__path" [title]="photo.relativePath">{{ photo.relativePath }}</p>
+              @if (photo.originalUrl) {
+                <a
+                  class="media-card__path"
+                  [href]="photo.originalUrl"
+                  [title]="photo.relativePath"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ photo.relativePath }}
+                </a>
+              } @else {
+                <p class="media-card__path" [title]="photo.relativePath">{{ photo.relativePath }}</p>
+              }
               <div class="media-card__meta">
                 <span>
                   {{ photo.width && photo.height ? photo.width + ' × ' + photo.height : photo.mediaType }}
@@ -273,6 +828,40 @@
                   <span>· file date</span>
                 }
               </p>
+              @if (viewingMarkedForDeletion()) {
+                <button
+                  class="secondary-button"
+                  type="button"
+                  [disabled]="updatingPhotoId() === photo.id"
+                  (click)="restorePhoto(photo.id)"
+                >
+                  {{ updatingPhotoId() === photo.id ? 'Updating…' : 'Restore to library' }}
+                </button>
+              } @else {
+                <button
+                  class="secondary-button"
+                  type="button"
+                  [disabled]="updatingPhotoId() === photo.id"
+                  [attr.aria-label]="'Mark for deletion: ' + photo.fileName"
+                  [title]="'Mark for deletion: ' + photo.fileName"
+                  (click)="markForDeletion(photo.id)"
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                    <path d="M10 11v5M14 11v5" />
+                  </svg>
+                </button>
+              }
             </div>
           </article>
         }
@@ -280,13 +869,66 @@
     } @else {
       <div class="empty-state">
         <div class="empty-icon" aria-hidden="true">▧</div>
-        @if (library()?.isConfigured) {
+        @if (viewingMarkedForDeletion()) {
+          <h2>No files marked for deletion</h2>
+          <p>Marked files are hidden from the library and analyses; no originals are deleted.</p>
+        } @else if (library()?.isConfigured && library()?.latestScan) {
+          <h2>No photos to display</h2>
+          <p>All indexed files are marked for deletion, or the library has no supported media.</p>
+        } @else if (library()?.isConfigured) {
           <h2>Your catalog is ready for its first scan</h2>
           <p>Start a scan to index media and create separate previews. Original files are read-only.</p>
         } @else {
           <h2>Your collection will appear here</h2>
           <p>Configure a folder above. Nothing will be scanned until you start a scan.</p>
         }
+      </div>
+    }
+
+    @if (selectedPhoto(); as photo) {
+      <div class="dialog-backdrop lightbox-backdrop" (click)="closePhoto()">
+        <section
+          class="lightbox-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lightbox-title"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="lightbox-toolbar">
+            <div>
+              <p class="eyebrow">Photo preview</p>
+              <h2 id="lightbox-title">{{ photo.fileName }}</h2>
+            </div>
+            <div class="lightbox-actions">
+              @if (photo.originalUrl) {
+                <a
+                  class="secondary-button"
+                  [href]="photo.originalUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open original file
+                </a>
+              }
+              <button class="secondary-button" type="button" (click)="closePhoto()">
+                Close
+              </button>
+            </div>
+          </div>
+          <div class="lightbox-image-container">
+            @if (getEnlargedPhotoUrl(photo); as imageUrl) {
+              <img [src]="imageUrl" [alt]="photo.fileName" />
+            } @else {
+              <p>This photo has no available preview.</p>
+            }
+          </div>
+          <p class="lightbox-path">
+            {{ photo.relativePath }}
+            @if (photo.width && photo.height) {
+              · {{ photo.width }} × {{ photo.height }}
+            }
+          </p>
+        </section>
       </div>
     }
 

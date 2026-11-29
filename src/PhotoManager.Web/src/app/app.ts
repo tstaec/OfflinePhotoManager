@@ -11,12 +11,28 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { interval, startWith, switchMap, takeWhile } from 'rxjs';
 import {
   DirectoryListing,
+  DuplicateAnalysisJob,
+  DuplicateSuggestion,
+  DuplicateSuggestionPage,
   LibraryApi,
   LibraryStatus,
   Photo,
+  PhotoDateFilter,
   PhotoPage,
+  QualityAnalysisJob,
+  QualityIssue,
+  QualityIssuePage,
   ScanJob,
 } from './library-api.service';
+
+const browserDisplayableExtensions = new Set([
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.gif',
+  '.webp',
+  '.bmp',
+]);
 
 @Component({
   imports: [DatePipe],
@@ -30,10 +46,20 @@ export class App implements OnInit {
 
   protected readonly library = signal<LibraryStatus | null>(null);
   protected readonly photos = signal<PhotoPage | null>(null);
+  protected readonly selectedPhoto = signal<Photo | null>(null);
+  protected readonly exactDateFilter = signal('');
+  protected readonly fromDateFilter = signal('');
+  protected readonly toDateFilter = signal('');
+  protected readonly appliedDateFilter = signal<PhotoDateFilter>({});
+  protected readonly dateFilterError = signal<string | null>(null);
+  protected readonly viewingMarkedForDeletion = signal(false);
+  protected readonly updatingPhotoId = signal<string | null>(null);
+  protected readonly collectionActionError = signal<string | null>(null);
   protected readonly currentPage = signal(1);
   protected readonly isLoading = signal(true);
   protected readonly isStartingScan = signal(false);
   protected readonly isScanConfirmationOpen = signal(false);
+  protected readonly forceFullVerification = signal(false);
   protected readonly isLibraryPickerOpen = signal(false);
   protected readonly isBrowsingDirectories = signal(false);
   protected readonly isSelectingLibrary = signal(false);
@@ -44,6 +70,23 @@ export class App implements OnInit {
   protected readonly libraryPickerError = signal<string | null>(null);
   protected readonly scanError = signal<string | null>(null);
   protected readonly scan = signal<ScanJob | null>(null);
+  protected readonly duplicateAnalysis = signal<DuplicateAnalysisJob | null>(null);
+  protected readonly duplicateSuggestions = signal<DuplicateSuggestionPage | null>(null);
+  protected readonly duplicatePage = signal(1);
+  protected readonly isStartingDuplicateAnalysis = signal(false);
+  protected readonly isDuplicateConfirmationOpen = signal(false);
+  protected readonly duplicateAnalysisConsent = signal(false);
+  protected readonly isLoadingDuplicateSuggestions = signal(false);
+  protected readonly duplicateError = signal<string | null>(null);
+  protected readonly reviewingSuggestionId = signal<string | null>(null);
+  protected readonly qualityAnalysis = signal<QualityAnalysisJob | null>(null);
+  protected readonly qualityIssues = signal<QualityIssuePage | null>(null);
+  protected readonly qualityPage = signal(1);
+  protected readonly isStartingQualityAnalysis = signal(false);
+  protected readonly isQualityConfirmationOpen = signal(false);
+  protected readonly qualityAnalysisConsent = signal(false);
+  protected readonly isLoadingQualityIssues = signal(false);
+  protected readonly qualityError = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadPage();
@@ -56,6 +99,28 @@ export class App implements OnInit {
           if (status.latestScan?.status === 'Queued' || status.latestScan?.status === 'Running') {
             this.watchScan(status.latestScan.id);
           }
+          if (status.latestDuplicateAnalysis) {
+            this.duplicateAnalysis.set(status.latestDuplicateAnalysis);
+            if (
+              status.latestDuplicateAnalysis.status === 'Queued' ||
+              status.latestDuplicateAnalysis.status === 'Running'
+            ) {
+              this.watchDuplicateAnalysis(status.latestDuplicateAnalysis.id);
+            } else if (status.latestDuplicateAnalysis.status === 'Completed') {
+              this.loadDuplicateSuggestions(1);
+            }
+          }
+          if (status.latestQualityAnalysis) {
+            this.qualityAnalysis.set(status.latestQualityAnalysis);
+            if (
+              status.latestQualityAnalysis.status === 'Queued' ||
+              status.latestQualityAnalysis.status === 'Running'
+            ) {
+              this.watchQualityAnalysis(status.latestQualityAnalysis.id);
+            } else if (status.latestQualityAnalysis.status === 'Completed') {
+              this.loadQualityIssues(1);
+            }
+          }
         },
         error: () =>
           this.libraryError.set(
@@ -67,11 +132,19 @@ export class App implements OnInit {
   protected loadPage(page = this.currentPage()): void {
     this.isLoading.set(true);
     this.error.set(null);
-    this.api
-      .getPhotos(page, 60)
+    const request = this.viewingMarkedForDeletion()
+      ? this.api.getMarkedForDeletionPhotos(page, 60, this.appliedDateFilter())
+      : this.api.getPhotos(page, 60, this.appliedDateFilter());
+    request
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
+          const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
+          if (page > lastPage) {
+            this.loadPage(lastPage);
+            return;
+          }
+
           this.photos.set(result);
           this.currentPage.set(result.page);
           this.isLoading.set(false);
@@ -83,12 +156,69 @@ export class App implements OnInit {
       });
   }
 
+  protected toggleMarkedForDeletion(): void {
+    this.viewingMarkedForDeletion.update((viewing) => !viewing);
+    this.selectedPhoto.set(null);
+    this.loadPage(1);
+  }
+
+  protected markForDeletion(id: string): void {
+    this.updatePhotoDeletionMark(id, true);
+  }
+
+  protected restorePhoto(id: string): void {
+    this.updatePhotoDeletionMark(id, false);
+  }
+
+  protected updateDateFilter(
+    field: 'date' | 'fromDate' | 'toDate',
+    event: Event,
+  ): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (field === 'date') this.exactDateFilter.set(value);
+    if (field === 'fromDate') this.fromDateFilter.set(value);
+    if (field === 'toDate') this.toDateFilter.set(value);
+  }
+
+  protected applyDateFilter(event?: Event): void {
+    event?.preventDefault();
+    const date = this.exactDateFilter();
+    const fromDate = this.fromDateFilter();
+    const toDate = this.toDateFilter();
+    if (date && (fromDate || toDate)) {
+      this.dateFilterError.set('Choose one date or a date range, not both.');
+      return;
+    }
+
+    if (fromDate && toDate && fromDate > toDate) {
+      this.dateFilterError.set('The start date must be on or before the end date.');
+      return;
+    }
+
+    this.dateFilterError.set(null);
+    this.appliedDateFilter.set({
+      ...(date ? { date } : {}),
+      ...(fromDate ? { fromDate } : {}),
+      ...(toDate ? { toDate } : {}),
+    });
+    this.loadPage(1);
+  }
+
+  protected clearDateFilter(): void {
+    this.exactDateFilter.set('');
+    this.fromDateFilter.set('');
+    this.toDateFilter.set('');
+    this.appliedDateFilter.set({});
+    this.dateFilterError.set(null);
+    this.loadPage(1);
+  }
+
   protected startScan(): void {
     this.isScanConfirmationOpen.set(false);
     this.isStartingScan.set(true);
     this.scanError.set(null);
     this.api
-      .startScan()
+      .startScan(this.forceFullVerification())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (job) => {
@@ -158,9 +288,29 @@ export class App implements OnInit {
       .subscribe({
         next: (status) => {
           this.library.set(status);
+          this.viewingMarkedForDeletion.set(false);
+          this.exactDateFilter.set('');
+          this.fromDateFilter.set('');
+          this.toDateFilter.set('');
+          this.appliedDateFilter.set({});
+          this.dateFilterError.set(null);
+          this.duplicateAnalysis.set(status.latestDuplicateAnalysis);
+          this.qualityAnalysis.set(status.latestQualityAnalysis);
+          this.duplicateSuggestions.set(null);
+          this.qualityIssues.set(null);
+          this.duplicatePage.set(1);
+          this.qualityPage.set(1);
           this.isSelectingLibrary.set(false);
           this.closeLibraryPicker();
           this.loadPage(1);
+          if (status.latestQualityAnalysis?.status === 'Completed') {
+            this.loadQualityIssues(1);
+          } else if (
+            status.latestQualityAnalysis?.status === 'Queued' ||
+            status.latestQualityAnalysis?.status === 'Running'
+          ) {
+            this.watchQualityAnalysis(status.latestQualityAnalysis.id);
+          }
         },
         error: (response: { error?: { message?: string } }) => {
           this.libraryPickerError.set(
@@ -171,13 +321,37 @@ export class App implements OnInit {
       });
   }
 
+  protected openPhoto(photo: Photo): void {
+    if (photo.mediaType === 'image' && (photo.originalUrl || photo.thumbnailUrl)) {
+      this.selectedPhoto.set(photo);
+    }
+  }
+
+  protected closePhoto(): void {
+    this.selectedPhoto.set(null);
+  }
+
+  protected getEnlargedPhotoUrl(photo: Photo): string | null {
+    const extension = photo.fileName.slice(photo.fileName.lastIndexOf('.')).toLowerCase();
+    return photo.originalUrl && browserDisplayableExtensions.has(extension)
+      ? photo.originalUrl
+      : photo.thumbnailUrl;
+  }
+
   protected requestScanConfirmation(): void {
     this.isScanConfirmationOpen.set(true);
+    this.forceFullVerification.set(false);
     this.scanError.set(null);
   }
 
   protected closeScanConfirmation(): void {
     this.isScanConfirmationOpen.set(false);
+  }
+
+  protected updateFullVerification(event: Event): void {
+    this.forceFullVerification.set(
+      (event.target as HTMLInputElement).checked,
+    );
   }
 
   protected cancelScan(): void {
@@ -191,6 +365,230 @@ export class App implements OnInit {
         next: (updated) => this.scan.set(updated),
         error: () => this.scanError.set('Could not cancel the scan.'),
       });
+  }
+
+  protected requestDuplicateAnalysisConfirmation(): void {
+    this.isDuplicateConfirmationOpen.set(true);
+    this.duplicateAnalysisConsent.set(false);
+    this.duplicateError.set(null);
+  }
+
+  protected closeDuplicateAnalysisConfirmation(): void {
+    this.isDuplicateConfirmationOpen.set(false);
+    this.duplicateAnalysisConsent.set(false);
+  }
+
+  protected updateDuplicateAnalysisConsent(event: Event): void {
+    this.duplicateAnalysisConsent.set(
+      (event.target as HTMLInputElement).checked,
+    );
+  }
+
+  protected startDuplicateAnalysis(): void {
+    this.isDuplicateConfirmationOpen.set(false);
+    this.isStartingDuplicateAnalysis.set(true);
+    this.duplicateError.set(null);
+    this.duplicateSuggestions.set(null);
+    this.api
+      .startDuplicateAnalysis()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => {
+          this.duplicateAnalysis.set(job);
+          this.isStartingDuplicateAnalysis.set(false);
+          this.watchDuplicateAnalysis(job.id);
+        },
+        error: (response: { error?: { message?: string } }) => {
+          this.duplicateError.set(
+            response.error?.message ?? 'Could not start duplicate analysis.',
+          );
+          this.isStartingDuplicateAnalysis.set(false);
+        },
+      });
+  }
+
+  protected cancelDuplicateAnalysis(): void {
+    const job = this.duplicateAnalysis();
+    if (!job) return;
+
+    this.api
+      .cancelDuplicateAnalysis(job.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => this.duplicateAnalysis.set(updated),
+        error: () => this.duplicateError.set('Could not cancel duplicate analysis.'),
+      });
+  }
+
+  protected loadDuplicateSuggestions(page = this.duplicatePage()): void {
+    const job = this.duplicateAnalysis();
+    if (!job || job.status !== 'Completed') return;
+
+    this.isLoadingDuplicateSuggestions.set(true);
+    this.duplicateError.set(null);
+    this.api
+      .getDuplicateSuggestions(job.id, page, 30)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.duplicateSuggestions.set(result);
+          this.duplicatePage.set(result.page);
+          this.isLoadingDuplicateSuggestions.set(false);
+        },
+        error: () => {
+          this.duplicateError.set('Could not load duplicate suggestions.');
+          this.isLoadingDuplicateSuggestions.set(false);
+        },
+      });
+  }
+
+  protected reviewSuggestion(
+    suggestion: DuplicateSuggestion,
+    decision: 'Duplicate' | 'NotDuplicate',
+  ): void {
+    this.reviewingSuggestionId.set(suggestion.id);
+    this.duplicateError.set(null);
+    this.api
+      .reviewDuplicateSuggestion(suggestion.id, decision)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          const currentPage = this.duplicateSuggestions();
+          if (currentPage) {
+            this.duplicateSuggestions.set({
+              ...currentPage,
+              items: currentPage.items.map((item) =>
+                item.id === suggestion.id
+                  ? { ...item, reviewDecision: result.decision }
+                  : item,
+              ),
+            });
+          }
+          this.reviewingSuggestionId.set(null);
+        },
+        error: () => {
+          this.duplicateError.set('Could not save your duplicate review.');
+          this.reviewingSuggestionId.set(null);
+        },
+      });
+  }
+
+  protected requestQualityAnalysisConfirmation(): void {
+    this.isQualityConfirmationOpen.set(true);
+    this.qualityAnalysisConsent.set(false);
+    this.qualityError.set(null);
+  }
+
+  protected closeQualityAnalysisConfirmation(): void {
+    this.isQualityConfirmationOpen.set(false);
+    this.qualityAnalysisConsent.set(false);
+  }
+
+  protected updateQualityAnalysisConsent(event: Event): void {
+    this.qualityAnalysisConsent.set(
+      (event.target as HTMLInputElement).checked,
+    );
+  }
+
+  protected startQualityAnalysis(): void {
+    this.isQualityConfirmationOpen.set(false);
+    this.isStartingQualityAnalysis.set(true);
+    this.qualityError.set(null);
+    this.qualityIssues.set(null);
+    this.api
+      .startQualityAnalysis()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => {
+          this.qualityAnalysis.set(job);
+          this.isStartingQualityAnalysis.set(false);
+          this.watchQualityAnalysis(job.id);
+        },
+        error: (response: { error?: { message?: string } }) => {
+          this.qualityError.set(
+            response.error?.message ?? 'Could not start photo quality analysis.',
+          );
+          this.isStartingQualityAnalysis.set(false);
+        },
+      });
+  }
+
+  protected cancelQualityAnalysis(): void {
+    const job = this.qualityAnalysis();
+    if (!job) return;
+
+    this.api
+      .cancelQualityAnalysis(job.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => this.qualityAnalysis.set(updated),
+        error: () => this.qualityError.set('Could not cancel the photo quality check.'),
+      });
+  }
+
+  protected loadQualityIssues(page = this.qualityPage()): void {
+    const job = this.qualityAnalysis();
+    if (!job || job.status !== 'Completed') return;
+
+    this.isLoadingQualityIssues.set(true);
+    this.qualityError.set(null);
+    this.api
+      .getQualityIssues(job.id, page, 30)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.qualityIssues.set(result);
+          this.qualityPage.set(result.page);
+          this.isLoadingQualityIssues.set(false);
+        },
+        error: () => {
+          this.qualityError.set('Could not load photo quality results.');
+          this.isLoadingQualityIssues.set(false);
+        },
+      });
+  }
+
+  protected formatQualityIssue(issue: QualityIssue): string {
+    if (issue.issueType === 'VeryBlurry') {
+      return `Very blurry · sharpness score ${issue.metricValue.toFixed(2)}`;
+    }
+
+    const tone = issue.issueType === 'NearlyWhite' ? 'white' : 'black';
+    return `Nearly ${tone} · ${(issue.metricValue * 100).toFixed(1)}% of sampled pixels`;
+  }
+
+  protected get hasPreviousQualityPage(): boolean {
+    return this.qualityPage() > 1;
+  }
+
+  protected get hasNextQualityPage(): boolean {
+    const result = this.qualityIssues();
+    return result !== null && this.qualityPage() * result.pageSize < result.totalCount;
+  }
+
+  protected get totalQualityPages(): number {
+    const result = this.qualityIssues();
+    return result ? Math.ceil(result.totalCount / result.pageSize) : 1;
+  }
+
+  protected get hasPreviousDuplicatePage(): boolean {
+    return this.duplicatePage() > 1;
+  }
+
+  protected get hasNextDuplicatePage(): boolean {
+    const result = this.duplicateSuggestions();
+    return result !== null && this.duplicatePage() * result.pageSize < result.totalCount;
+  }
+
+  protected get totalDuplicatePages(): number {
+    const result = this.duplicateSuggestions();
+    return result ? Math.ceil(result.totalCount / result.pageSize) : 1;
+  }
+
+  protected formatMatchReason(suggestion: DuplicateSuggestion): string {
+    return suggestion.matchType === 'Exact'
+      ? 'Exact copy · matching SHA-256'
+      : `Visual match · ${suggestion.hammingDistance}/63 hash distance (≤ ${this.duplicateAnalysis()?.maximumVisualDistance ?? 4})`;
   }
 
   protected previousPage(): void {
@@ -232,6 +630,16 @@ export class App implements OnInit {
 
   @HostListener('window:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      if (this.selectedPhoto()) {
+        this.closePhoto();
+      } else if (this.isLibraryPickerOpen()) {
+        this.closeLibraryPicker();
+      }
+
+      return;
+    }
+
     const target = event.target;
     if (
       target instanceof HTMLElement &&
@@ -241,9 +649,7 @@ export class App implements OnInit {
       return;
     }
 
-    if (event.key === 'Escape' && this.isLibraryPickerOpen()) {
-      this.closeLibraryPicker();
-    } else if (event.key === 'ArrowLeft' && this.hasPreviousPage) {
+    if (event.key === 'ArrowLeft' && this.hasPreviousPage) {
       event.preventDefault();
       this.previousPage();
     } else if (event.key === 'ArrowRight' && this.hasNextPage) {
@@ -267,8 +673,85 @@ export class App implements OnInit {
             this.api.getStatus().subscribe((status) => this.library.set(status));
             this.loadPage(1);
           }
+
         },
         error: () => this.scanError.set('Could not read scan progress.'),
+      });
+  }
+
+  private watchDuplicateAnalysis(id: string): void {
+    interval(1500)
+      .pipe(
+        startWith(0),
+        switchMap(() => this.api.getDuplicateAnalysis(id)),
+        takeWhile(
+          (job) => job.status === 'Queued' || job.status === 'Running',
+          true,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (job) => {
+          this.duplicateAnalysis.set(job);
+          if (job.status !== 'Queued' && job.status !== 'Running') {
+            this.api.getStatus().subscribe((status) => this.library.set(status));
+            if (job.status === 'Completed') {
+              this.loadDuplicateSuggestions();
+            }
+          }
+        },
+        error: () => this.duplicateError.set('Could not read duplicate analysis progress.'),
+      });
+  }
+
+  private watchQualityAnalysis(id: string): void {
+    interval(1500)
+      .pipe(
+        startWith(0),
+        switchMap(() => this.api.getQualityAnalysis(id)),
+        takeWhile(
+          (job) => job.status === 'Queued' || job.status === 'Running',
+          true,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (job) => {
+          this.qualityAnalysis.set(job);
+          if (job.status !== 'Queued' && job.status !== 'Running') {
+            this.api.getStatus().subscribe((status) => this.library.set(status));
+            if (job.status === 'Completed') {
+              this.loadQualityIssues(1);
+            }
+          }
+        },
+        error: () => this.qualityError.set('Could not read photo quality check progress.'),
+      });
+  }
+
+  private updatePhotoDeletionMark(id: string, marked: boolean): void {
+    this.updatingPhotoId.set(id);
+    this.collectionActionError.set(null);
+    const request = marked
+      ? this.api.markForDeletion(id)
+      : this.api.restorePhoto(id);
+    request
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.updatingPhotoId.set(null);
+          this.loadPage(this.currentPage());
+          this.loadDuplicateSuggestions();
+          this.loadQualityIssues();
+        },
+        error: () => {
+          this.updatingPhotoId.set(null);
+          this.collectionActionError.set(
+            marked
+              ? 'Could not mark this file for deletion.'
+              : 'Could not restore this file.',
+          );
+        },
       });
   }
 }

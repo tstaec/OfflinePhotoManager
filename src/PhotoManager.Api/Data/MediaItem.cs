@@ -13,6 +13,8 @@ public sealed class MediaItem
     public int? Width { get; set; }
     public int? Height { get; set; }
     public string? Sha256 { get; set; }
+    public string? VisualSignature { get; set; }
     public string? ThumbnailFileName { get; set; }
     public string? ProcessingError { get; set; }
+    public DateTime? MarkedForDeletionUtc { get; set; }
 }

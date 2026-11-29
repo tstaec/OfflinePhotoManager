@@ -142,6 +142,7 @@ describe('App', () => {
           width: 120,
           height: 80,
           thumbnailUrl: '/api/photos/photo-1/thumbnail',
+          originalUrl: '/api/photos/photo-1/original',
           processingError: null,
         },
       ],
@@ -158,9 +159,177 @@ describe('App', () => {
     expect(page.querySelector('img')?.getAttribute('src')).toBe(
       '/api/photos/photo-1/thumbnail',
     );
+    const originalLink = page.querySelector('.media-card__path') as HTMLAnchorElement;
+    expect(originalLink.getAttribute('href')).toBe('/api/photos/photo-1/original');
+    expect(originalLink.target).toBe('_blank');
+
+    (page.querySelector('.media-card__zoom') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const lightbox = page.querySelector('[aria-labelledby="lightbox-title"]');
+    expect(lightbox?.textContent).toContain('holiday.jpg');
+    expect(lightbox?.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/photos/photo-1/original',
+    );
+    expect(lightbox?.querySelector('a')?.getAttribute('href')).toBe(
+      '/api/photos/photo-1/original',
+    );
   });
 
-  it('requires confirmation before submitting a configured library scan', () => {
+  it('marks files for deletion without deleting them and allows restoring them', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [catalogPhoto('photo-1', 'holiday.jpg')],
+      page: 1,
+      pageSize: 60,
+      totalCount: 1,
+    });
+    httpTesting.expectOne('/api/library').flush({
+      ...readyLibrary(),
+      latestScan: {
+        id: 'scan-1',
+        status: 'Completed',
+        createdUtc: '2025-01-02T00:00:00Z',
+        startedUtc: '2025-01-02T00:00:01Z',
+        completedUtc: '2025-01-02T00:00:02Z',
+        discoveredCount: 1,
+        processedCount: 1,
+        skippedCount: 0,
+        failedCount: 0,
+        forceFullVerification: false,
+        errorMessage: null,
+      },
+    });
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const markButton = page.querySelector(
+      '.media-card button[aria-label="Mark for deletion: holiday.jpg"]',
+    ) as HTMLButtonElement;
+    expect(markButton.querySelector('svg')).not.toBeNull();
+    markButton.click();
+    const mark = httpTesting.expectOne('/api/photos/photo-1/mark-for-deletion');
+    expect(mark.request.method).toBe('POST');
+    mark.flush(null);
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    fixture.detectChanges();
+    expect(page.textContent).toContain('No photos to display');
+
+    (page.querySelector('.page-heading-actions button') as HTMLButtonElement).click();
+    httpTesting
+      .expectOne('/api/photos/marked-for-deletion?page=1&pageSize=60')
+      .flush({
+        items: [catalogPhoto('photo-1', 'holiday.jpg')],
+        page: 1,
+        pageSize: 60,
+        totalCount: 1,
+      });
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Only ignored in the app');
+    (page.querySelector('.media-card .secondary-button') as HTMLButtonElement).click();
+    const restore = httpTesting.expectOne('/api/photos/photo-1/restore');
+    expect(restore.request.method).toBe('POST');
+    restore.flush(null);
+    httpTesting
+      .expectOne('/api/photos/marked-for-deletion?page=1&pageSize=60')
+      .flush({
+        items: [],
+        page: 1,
+        pageSize: 60,
+        totalCount: 0,
+      });
+    fixture.detectChanges();
+
+    (page.querySelector('.page-heading-actions button') as HTMLButtonElement).click();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [catalogPhoto('photo-1', 'holiday.jpg')],
+      page: 1,
+      pageSize: 60,
+      totalCount: 1,
+    });
+    fixture.detectChanges();
+    expect(page.textContent).toContain('holiday.jpg');
+    expect(page.querySelector(
+      '.media-card button[aria-label="Mark for deletion: holiday.jpg"] svg',
+    )).not.toBeNull();
+  });
+
+  it('filters the media list by an exact date or an inclusive date range', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const form = page.querySelector(
+      'form[aria-label="Filter media by date"]',
+    ) as HTMLFormElement;
+    const inputs = form.querySelectorAll('input[type="date"]');
+    (inputs[0] as HTMLInputElement).value = '2025-05-10';
+    inputs[0].dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (form.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    const exactDateRequest = httpTesting.expectOne(
+      (request) =>
+        request.url === '/api/photos' &&
+        request.params.get('date') === '2025-05-10',
+    );
+    expect(exactDateRequest.request.params.get('fromDate')).toBeNull();
+    expect(exactDateRequest.request.params.get('toDate')).toBeNull();
+    exactDateRequest.flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+
+    (inputs[0] as HTMLInputElement).value = '';
+    inputs[0].dispatchEvent(new Event('input'));
+    (inputs[1] as HTMLInputElement).value = '2025-05-10';
+    inputs[1].dispatchEvent(new Event('input'));
+    (inputs[2] as HTMLInputElement).value = '2025-05-12';
+    inputs[2].dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (form.querySelector('button[type="submit"]') as HTMLButtonElement).click();
+    const rangeRequest = httpTesting.expectOne(
+      (request) =>
+        request.url === '/api/photos' &&
+        request.params.get('fromDate') === '2025-05-10' &&
+        request.params.get('toDate') === '2025-05-12',
+    );
+    expect(rangeRequest.request.params.get('date')).toBeNull();
+    rangeRequest.flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+
+    (form.querySelector('button[type="button"]') as HTMLButtonElement).click();
+    const clearedRequest = httpTesting.expectOne('/api/photos?page=1&pageSize=60');
+    expect(clearedRequest.request.params.get('date')).toBeNull();
+    expect(clearedRequest.request.params.get('fromDate')).toBeNull();
+    expect(clearedRequest.request.params.get('toDate')).toBeNull();
+    clearedRequest.flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+  });
+
+  it('supports optional full verification for a confirmed library scan', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     httpTesting.expectOne((request) => request.url === '/api/photos').flush({
@@ -181,6 +350,279 @@ describe('App', () => {
     expect(fixture.nativeElement.textContent).toContain('/tmp/photo-library');
     expect(fixture.nativeElement.textContent).toContain('Originals are not moved');
     httpTesting.expectNone((request) => request.method === 'POST');
+
+    const verification = fixture.nativeElement.querySelector(
+      '[aria-labelledby="scan-confirm-title"] input[type="checkbox"]',
+    ) as HTMLInputElement;
+    expect(verification.checked).toBe(false);
+    verification.checked = true;
+    verification.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector(
+      '[aria-labelledby="scan-confirm-title"] .primary-button',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const start = httpTesting.expectOne(
+      (request) =>
+        request.url === '/api/library/scans' &&
+        request.params.get('fullVerification') === 'true',
+    );
+    expect(start.request.method).toBe('POST');
+    start.flush({
+      id: 'scan-1',
+      status: 'Queued',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: null,
+      completedUtc: null,
+      discoveredCount: 0,
+      processedCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      forceFullVerification: true,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library/scans/scan-1').flush({
+      id: 'scan-1',
+      status: 'Completed',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: '2025-01-02T00:00:01Z',
+      completedUtc: '2025-01-02T00:00:02Z',
+      discoveredCount: 1,
+      processedCount: 1,
+      skippedCount: 0,
+      failedCount: 0,
+      forceFullVerification: true,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('full verification');
+  });
+
+  it('requires confirmation and supports reviewing duplicate suggestions', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector(
+      '.page-heading-actions button:nth-of-type(3)',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('a match can be reported');
+    expect(fixture.nativeElement.textContent).toContain('4 bits or less out of 63');
+    httpTesting.expectNone(
+      (request) => request.method === 'POST' && request.url === '/api/library/duplicates',
+    );
+
+    const consent = fixture.nativeElement.querySelector(
+      '.duplicate-consent input',
+    ) as HTMLInputElement;
+    consent.checked = true;
+    consent.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector(
+      '[aria-labelledby="duplicate-confirm-title"] .primary-button',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const start = httpTesting.expectOne('/api/library/duplicates');
+    expect(start.request.method).toBe('POST');
+    start.flush({
+      id: 'analysis-1',
+      status: 'Queued',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: null,
+      completedUtc: null,
+      discoveredCount: 0,
+      processedCount: 0,
+      skippedCount: 0,
+      failedCount: 0,
+      forceFullVerification: false,
+      errorMessage: null,
+      maximumVisualDistance: 4,
+    });
+
+    httpTesting.expectOne('/api/library/duplicates/analysis-1').flush({
+      id: 'analysis-1',
+      status: 'Completed',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: '2025-01-02T00:00:01Z',
+      completedUtc: '2025-01-02T00:00:02Z',
+      discoveredCount: 2,
+      processedCount: 2,
+      skippedCount: 0,
+      failedCount: 0,
+      forceFullVerification: false,
+      errorMessage: null,
+      maximumVisualDistance: 4,
+    });
+    httpTesting.expectOne('/api/library').flush({
+      ...readyLibrary(),
+      latestDuplicateAnalysis: null,
+    });
+    httpTesting
+      .expectOne('/api/library/duplicates/analysis-1/suggestions?page=1&pageSize=30')
+      .flush({
+        items: [
+          {
+            id: 'suggestion-1',
+            matchType: 'Visual',
+            hammingDistance: 2,
+            reviewDecision: null,
+            first: duplicatePhoto('photo-1', 'first.jpg'),
+            second: duplicatePhoto('photo-2', 'second.jpg'),
+          },
+        ],
+        page: 1,
+        pageSize: 30,
+        totalCount: 1,
+      });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'Visual match · 2/63 hash distance (≤ 4)',
+    );
+    const duplicateSection = fixture.nativeElement.querySelector(
+      'details.duplicate-review',
+    ) as HTMLDetailsElement;
+    expect(duplicateSection.open).toBe(false);
+    expect(duplicateSection.querySelector('summary')?.textContent)
+      .toContain('Suggested duplicate pairs');
+    expect(duplicateSection.querySelector('article.duplicate-pair')?.textContent)
+      .toContain('first.jpg');
+    (fixture.nativeElement.querySelector(
+      '.duplicate-review-actions .primary-button',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const review = httpTesting.expectOne(
+      '/api/library/duplicates/suggestions/suggestion-1/review',
+    );
+    expect(review.request.body).toEqual({ decision: 'Duplicate' });
+    review.flush({
+      id: 'suggestion-1',
+      decision: 'Duplicate',
+      reviewedUtc: '2025-01-02T00:00:03Z',
+    });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Marked as duplicate');
+  });
+
+  it('requires confirmation and displays local photo quality findings', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector(
+      '.page-heading-actions button:nth-of-type(2)',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain(
+      'Check for blurry or blank photos?',
+    );
+    httpTesting.expectNone(
+      (request) => request.method === 'POST' && request.url === '/api/library/quality',
+    );
+
+    const consent = fixture.nativeElement.querySelector(
+      '[aria-labelledby="quality-confirm-title"] input[type="checkbox"]',
+    ) as HTMLInputElement;
+    consent.checked = true;
+    consent.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector(
+      '[aria-labelledby="quality-confirm-title"] .primary-button',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    const start = httpTesting.expectOne('/api/library/quality');
+    expect(start.request.method).toBe('POST');
+    start.flush({
+      id: 'quality-1',
+      status: 'Queued',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: null,
+      completedUtc: null,
+      discoveredCount: 0,
+      processedCount: 0,
+      foundCount: 0,
+      failedCount: 0,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library/quality/quality-1').flush({
+      id: 'quality-1',
+      status: 'Completed',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: '2025-01-02T00:00:01Z',
+      completedUtc: '2025-01-02T00:00:02Z',
+      discoveredCount: 1,
+      processedCount: 1,
+      foundCount: 1,
+      failedCount: 0,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    httpTesting.expectOne(
+      '/api/library/quality/quality-1/issues?page=1&pageSize=30',
+    ).flush({
+      items: [
+        {
+          id: 'issue-1',
+          issueType: 'VeryBlurry',
+          metricValue: 1.5,
+          photo: {
+            id: 'photo-1',
+            fileName: 'soft.jpg',
+            relativePath: 'soft.jpg',
+            fileSize: 2048,
+            width: 120,
+            height: 80,
+            thumbnailUrl: '/api/photos/photo-1/thumbnail',
+            originalUrl: '/api/photos/photo-1/original',
+          },
+        },
+      ],
+      page: 1,
+      pageSize: 30,
+      totalCount: 1,
+    });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain(
+      'Very blurry · sharpness score 1.50',
+    );
+    expect(
+      (fixture.nativeElement.querySelector('.duplicate-photo-details a') as HTMLAnchorElement)
+        .getAttribute('href'),
+    ).toBe('/api/photos/photo-1/original');
+    const qualitySection = fixture.nativeElement.querySelector(
+      'details.duplicate-review[aria-labelledby="quality-review-title"]',
+    ) as HTMLDetailsElement;
+    expect(qualitySection.open).toBe(false);
+    expect(qualitySection.querySelector('summary')?.textContent)
+      .toContain('Photo quality suggestions');
+    expect(qualitySection.querySelector('article.duplicate-pair')?.textContent)
+      .toContain('soft.jpg');
   });
 
   it('reports an API failure instead of displaying an empty success state', () => {
@@ -215,6 +657,8 @@ function flushStartupRequests(httpTesting: HttpTestingController, configured: bo
           rootPath: null,
           dataDirectory: '/tmp/photo-manager-data',
           latestScan: null,
+          latestDuplicateAnalysis: null,
+          latestQualityAnalysis: null,
         },
   );
 }
@@ -227,5 +671,37 @@ function readyLibrary() {
     rootPath: '/tmp/photo-library',
     dataDirectory: '/tmp/photo-manager-data',
     latestScan: null,
+    latestDuplicateAnalysis: null,
+    latestQualityAnalysis: null,
+  };
+}
+
+function catalogPhoto(id: string, fileName: string) {
+  return {
+    id,
+    fileName,
+    relativePath: fileName,
+    mediaType: 'image',
+    fileSize: 2048,
+    dateTakenUtc: null,
+    lastModifiedUtc: '2025-01-02T00:00:00Z',
+    width: 120,
+    height: 80,
+    thumbnailUrl: `/api/photos/${id}/thumbnail`,
+    originalUrl: `/api/photos/${id}/original`,
+    processingError: null,
+  };
+}
+
+function duplicatePhoto(id: string, fileName: string) {
+  return {
+    id,
+    fileName,
+    relativePath: fileName,
+    fileSize: 2048,
+    width: 120,
+    height: 80,
+    thumbnailUrl: `/api/photos/${id}/thumbnail`,
+    originalUrl: `/api/photos/${id}/original`,
   };
 }

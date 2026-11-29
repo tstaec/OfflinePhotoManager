@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace PhotoManager.Api.Tests;
 
+[Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class LibraryScanTests
 {
     private const string RotatedSampleJpeg = """
@@ -47,6 +48,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
             await File.WriteAllBytesAsync(
                 corruptImagePath,
                 Convert.FromBase64String(CorruptSampleJpeg));
+            var originalImageLastModifiedUtc = File.GetLastWriteTimeUtc(imagePath);
             var originalImageHash = await HashFileAsync(imagePath);
             Environment.SetEnvironmentVariable("XDG_DATA_HOME", dataRoot);
 
@@ -79,6 +81,18 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
                 photo.GetProperty("dateTakenUtc").ValueKind);
 
             var photoId = photo.GetProperty("id").GetString();
+            var originalUrl = photo.GetProperty("originalUrl").GetString();
+            Assert.Equal($"/api/photos/{photoId}/original", originalUrl);
+            var originalResponse = await client.GetAsync(originalUrl);
+            Assert.Equal(HttpStatusCode.OK, originalResponse.StatusCode);
+            Assert.Equal(
+                "image/jpeg",
+                originalResponse.Content.Headers.ContentType?.MediaType);
+            await using (var original = await originalResponse.Content.ReadAsStreamAsync())
+            {
+                Assert.Equal(originalImageHash, await SHA256.HashDataAsync(original));
+            }
+
             var thumbnailResponse = await client.GetAsync($"/api/photos/{photoId}/thumbnail");
             Assert.Equal(HttpStatusCode.OK, thumbnailResponse.StatusCode);
             Assert.Equal("image/jpeg", thumbnailResponse.Content.Headers.ContentType?.MediaType);
@@ -94,15 +108,48 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
                 item => item.GetProperty("fileName").GetString() == "corrupt.jpg");
             Assert.False(string.IsNullOrWhiteSpace(
                 corrupt.GetProperty("processingError").GetString()));
+            var video = Assert.Single(
+                firstItems,
+                item => item.GetProperty("fileName").GetString() == "sample.mp4");
+            Assert.Equal(JsonValueKind.Null, video.GetProperty("originalUrl").ValueKind);
 
+            if (OperatingSystem.IsLinux())
+            {
+                File.Delete(imagePath);
+                File.CreateSymbolicLink(imagePath, "/etc/passwd");
+                var linkedOriginal = await client.GetAsync(originalUrl);
+                Assert.Equal(HttpStatusCode.NotFound, linkedOriginal.StatusCode);
+                File.Delete(imagePath);
+                await File.WriteAllBytesAsync(
+                    imagePath,
+                    Convert.FromBase64String(RotatedSampleJpeg));
+                File.SetLastWriteTimeUtc(imagePath, originalImageLastModifiedUtc);
+            }
+
+            var thumbnailPath = Path.Combine(
+                dataRoot,
+                "photo-manager",
+                "thumbnails",
+                $"{Guid.Parse(photoId!):N}.jpg");
+            var previousThumbnailWriteTime = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(thumbnailPath, previousThumbnailWriteTime);
             var secondJob = await StartAndWaitForScanAsync(client);
             Assert.Equal("Completed", secondJob.Status);
+            Assert.Equal(2, secondJob.SkippedCount);
+            Assert.Equal(previousThumbnailWriteTime, File.GetLastWriteTimeUtc(thumbnailPath));
             using var secondPage = await GetPhotoPageAsync(client);
             Assert.Equal(3, secondPage.RootElement.GetProperty("totalCount").GetInt32());
             var persistedPhoto = Assert.Single(
                 secondPage.RootElement.GetProperty("items").EnumerateArray(),
                 item => item.GetProperty("fileName").GetString() == "sample.jpg");
             Assert.Equal(photoId, persistedPhoto.GetProperty("id").GetString());
+
+            await Task.Delay(25);
+            var verifiedJob = await StartAndWaitForScanAsync(client, fullVerification: true);
+            Assert.Equal("Completed", verifiedJob.Status);
+            Assert.True(verifiedJob.ForceFullVerification);
+            Assert.Equal(0, verifiedJob.SkippedCount);
+            Assert.True(File.GetLastWriteTimeUtc(thumbnailPath) > previousThumbnailWriteTime);
 
             var currentImageHash = await HashFileAsync(imagePath);
             Assert.Equal(originalImageHash, currentImageHash);
@@ -246,9 +293,13 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
         return await SHA256.HashDataAsync(stream);
     }
 
-    private static async Task<ScanJob> StartAndWaitForScanAsync(HttpClient client)
+    private static async Task<ScanJob> StartAndWaitForScanAsync(
+        HttpClient client,
+        bool fullVerification = false)
     {
-        var response = await client.PostAsync("/api/library/scans", content: null);
+        var response = await client.PostAsync(
+            $"/api/library/scans?fullVerification={fullVerification.ToString().ToLowerInvariant()}",
+            content: null);
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
         using var acceptedJob = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var id = acceptedJob.RootElement.GetProperty("id").GetString();
@@ -266,7 +317,12 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
                 root.GetProperty("status").GetString()!,
                 root.GetProperty("discoveredCount").GetInt32(),
                 root.GetProperty("processedCount").GetInt32(),
+                root.GetProperty("skippedCount").GetInt32(),
                 root.GetProperty("failedCount").GetInt32());
+            job = job with
+            {
+                ForceFullVerification = root.GetProperty("forceFullVerification").GetBoolean()
+            };
             if (job.Status is not ("Queued" or "Running"))
             {
                 return job;
@@ -282,5 +338,9 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
         string Status,
         int DiscoveredCount,
         int ProcessedCount,
-        int FailedCount);
+        int SkippedCount,
+        int FailedCount)
+    {
+        public bool ForceFullVerification { get; init; }
+    }
 }

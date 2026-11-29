@@ -13,6 +13,8 @@ public sealed class LibraryIndexer(
     IndexScanQueue queue,
     ILogger<LibraryIndexer> logger) : BackgroundService
 {
+    private const int SaveBatchSize = 100;
+
     private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff",
@@ -72,8 +74,16 @@ public sealed class LibraryIndexer(
         job.StartedUtc = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
 
+        var existingItems = await db.MediaItems
+            .AsNoTracking()
+            .Where(item => item.LibraryRoot == root)
+            .ToDictionaryAsync(
+                item => item.RelativePath,
+                StringComparer.Ordinal,
+                cancellationToken);
         var directories = new Stack<string>();
         directories.Push(root);
+        var pendingFiles = 0;
         while (directories.TryPop(out var directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -130,15 +140,28 @@ public sealed class LibraryIndexer(
                     }
 
                     job.DiscoveredCount++;
-                    var failed = await IndexFileAsync(db, root, path, isImage, cancellationToken);
+                    var result = await IndexFileAsync(
+                        db,
+                        root,
+                        path,
+                        isImage,
+                        existingItems,
+                        job.ForceFullVerification,
+                        cancellationToken);
                     job.ProcessedCount++;
-                    if (failed)
+                    if (result.Failed)
                     {
                         job.FailedCount++;
                     }
-                    if (db.ChangeTracker.HasChanges())
+                    if (result.Skipped)
                     {
-                        await db.SaveChangesAsync(cancellationToken);
+                        job.SkippedCount++;
+                    }
+
+                    if (++pendingFiles >= SaveBatchSize)
+                    {
+                        await SaveBatchAsync(db, cancellationToken);
+                        pendingFiles = 0;
                     }
                 }
             }
@@ -153,7 +176,11 @@ public sealed class LibraryIndexer(
                 logger.LogWarning(exception, "Cannot enumerate a directory in scan {JobId}.", jobId);
             }
 
-            await db.SaveChangesAsync(cancellationToken);
+            if (pendingFiles > 0)
+            {
+                await SaveBatchAsync(db, cancellationToken);
+                pendingFiles = 0;
+            }
         }
 
         job.Status = "Completed";
@@ -161,17 +188,29 @@ public sealed class LibraryIndexer(
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<bool> IndexFileAsync(
+    private async Task<IndexFileResult> IndexFileAsync(
         PhotoCatalogDbContext db,
         string root,
         string path,
         bool isImage,
+        IReadOnlyDictionary<string, MediaItem> existingItems,
+        bool forceFullVerification,
         CancellationToken cancellationToken)
     {
         var relativePath = Path.GetRelativePath(root, path);
-        var item = await db.MediaItems.SingleOrDefaultAsync(
-            media => media.LibraryRoot == root && media.RelativePath == relativePath,
-            cancellationToken);
+        existingItems.TryGetValue(relativePath, out var item);
+        var before = new FileInfo(path);
+        before.Refresh();
+
+        if (!forceFullVerification &&
+            item is not null &&
+            before.Exists &&
+            item.FileSize == before.Length &&
+            item.LastModifiedUtc == before.LastWriteTimeUtc &&
+            HasCompleteCatalogEntry(item, isImage))
+        {
+            return new IndexFileResult(Failed: false, Skipped: true);
+        }
 
         if (item is null)
         {
@@ -186,12 +225,18 @@ public sealed class LibraryIndexer(
             };
             db.MediaItems.Add(item);
         }
+        else
+        {
+            db.MediaItems.Attach(item);
+            db.Entry(item).State = EntityState.Modified;
+        }
 
+        var previousFileSize = item.FileSize;
+        var previousLastModifiedUtc = item.LastModifiedUtc;
+        var previousSha256 = item.Sha256;
         var temporaryThumbnail = Path.Combine(catalogPaths.Thumbnails, $"{item.Id:N}.tmp");
         try
         {
-            var before = new FileInfo(path);
-            before.Refresh();
             if (!before.Exists)
             {
                 throw new IOException("The file is no longer available.");
@@ -205,6 +250,11 @@ public sealed class LibraryIndexer(
             item.Width = null;
             item.Height = null;
             item.Sha256 = null;
+            if (previousFileSize != before.Length ||
+                previousLastModifiedUtc != before.LastWriteTimeUtc)
+            {
+                item.VisualSignature = null;
+            }
             item.ProcessingError = null;
             item.ThumbnailFileName = null;
 
@@ -219,6 +269,10 @@ public sealed class LibraryIndexer(
                     FileOptions.Asynchronous | FileOptions.SequentialScan);
                 item.Sha256 = Convert.ToHexString(
                     await SHA256.HashDataAsync(hashStream, cancellationToken));
+                if (!StringComparer.Ordinal.Equals(previousSha256, item.Sha256))
+                {
+                    item.VisualSignature = null;
+                }
 
                 cancellationToken.ThrowIfCancellationRequested();
                 var imageInfo = new MagickImageInfo(path);
@@ -257,6 +311,7 @@ public sealed class LibraryIndexer(
                 item.ProcessingError = "The file changed while it was being indexed; scan it again.";
                 item.ThumbnailFileName = null;
                 item.Sha256 = null;
+                item.VisualSignature = null;
                 item.DateTakenUtc = null;
                 item.Width = null;
                 item.Height = null;
@@ -278,6 +333,7 @@ public sealed class LibraryIndexer(
         {
             item.ProcessingError = exception.Message;
             item.ThumbnailFileName = null;
+            item.VisualSignature = null;
         }
         finally
         {
@@ -287,7 +343,39 @@ public sealed class LibraryIndexer(
             }
         }
 
-        return item.ProcessingError is not null;
+        return new IndexFileResult(item.ProcessingError is not null, Skipped: false);
+    }
+
+    private bool HasCompleteCatalogEntry(MediaItem item, bool isImage)
+    {
+        if (item.ProcessingError is not null)
+        {
+            return false;
+        }
+
+        if (!isImage)
+        {
+            return item.MediaType == "video" && item.ThumbnailFileName is null;
+        }
+
+        var thumbnailName = $"{item.Id:N}.jpg";
+        return item.MediaType == "image" &&
+               item.Sha256 is { Length: 64 } &&
+               item.Width is not null &&
+               item.Height is not null &&
+               StringComparer.Ordinal.Equals(item.ThumbnailFileName, thumbnailName) &&
+               File.Exists(Path.Combine(catalogPaths.Thumbnails, thumbnailName));
+    }
+
+    private static async Task SaveBatchAsync(
+        PhotoCatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        await db.SaveChangesAsync(cancellationToken);
+        foreach (var entry in db.ChangeTracker.Entries<MediaItem>())
+        {
+            entry.State = EntityState.Detached;
+        }
     }
 
     private bool IsInsideCatalog(string directory)
@@ -327,6 +415,8 @@ public sealed class LibraryIndexer(
 
         return null;
     }
+
+    private sealed record IndexFileResult(bool Failed, bool Skipped);
 
     private async Task UpdateJobAsync(
         Guid jobId,

@@ -9,6 +9,8 @@ export interface LibraryStatus {
   rootPath: string | null;
   dataDirectory: string;
   latestScan: ScanJob | null;
+  latestDuplicateAnalysis: DuplicateAnalysisJob | null;
+  latestQualityAnalysis: QualityAnalysisJob | null;
 }
 
 export interface DirectoryEntry {
@@ -30,7 +32,9 @@ export interface ScanJob {
   completedUtc: string | null;
   discoveredCount: number;
   processedCount: number;
+  skippedCount: number;
   failedCount: number;
+  forceFullVerification: boolean;
   errorMessage: string | null;
 }
 
@@ -45,11 +49,96 @@ export interface Photo {
   width: number | null;
   height: number | null;
   thumbnailUrl: string | null;
+  originalUrl: string | null;
   processingError: string | null;
 }
 
 export interface PhotoPage {
   items: Photo[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface PhotoDateFilter {
+  date?: string;
+  fromDate?: string;
+  toDate?: string;
+}
+
+export interface DuplicateAnalysisJob {
+  id: string;
+  status: string;
+  createdUtc: string;
+  startedUtc: string | null;
+  completedUtc: string | null;
+  discoveredCount: number;
+  processedCount: number;
+  failedCount: number;
+  errorMessage: string | null;
+  maximumVisualDistance: number;
+}
+
+export interface DuplicatePhoto {
+  id: string;
+  fileName: string;
+  relativePath: string;
+  fileSize: number;
+  width: number | null;
+  height: number | null;
+  thumbnailUrl: string;
+  originalUrl: string;
+}
+
+export interface DuplicateSuggestion {
+  id: string;
+  matchType: 'Exact' | 'Visual';
+  hammingDistance: number | null;
+  reviewDecision: 'Duplicate' | 'NotDuplicate' | null;
+  first: DuplicatePhoto;
+  second: DuplicatePhoto;
+}
+
+export interface DuplicateSuggestionPage {
+  items: DuplicateSuggestion[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface QualityAnalysisJob {
+  id: string;
+  status: string;
+  createdUtc: string;
+  startedUtc: string | null;
+  completedUtc: string | null;
+  discoveredCount: number;
+  processedCount: number;
+  foundCount: number;
+  failedCount: number;
+  errorMessage: string | null;
+}
+
+export interface QualityPhoto {
+  id: string;
+  fileName: string;
+  relativePath: string;
+  fileSize: number;
+  width: number | null;
+  height: number | null;
+  thumbnailUrl: string;
+  originalUrl: string;
+}
+
+export interface QualityIssue {
+  id: string;
+  issueType: 'VeryBlurry' | 'NearlyWhite' | 'NearlyBlack';
+  metricValue: number;
+  photo: QualityPhoto;
+}
+
+export interface QualityIssuePage {
+  items: QualityIssue[];
   page: number;
   pageSize: number;
   totalCount: number;
@@ -72,15 +161,35 @@ export class LibraryApi {
     return this.http.post<LibraryStatus>('/api/library/selection', { rootPath });
   }
 
-  getPhotos(page: number, pageSize: number): Observable<PhotoPage> {
-    const params = new HttpParams()
-      .set('page', page)
-      .set('pageSize', pageSize);
+  getPhotos(
+    page: number,
+    pageSize: number,
+    dateFilter: PhotoDateFilter = {},
+  ): Observable<PhotoPage> {
+    const params = this.photoPageParams(page, pageSize, dateFilter);
     return this.http.get<PhotoPage>('/api/photos', { params });
   }
 
-  startScan(): Observable<ScanJob> {
-    return this.http.post<ScanJob>('/api/library/scans', {});
+  getMarkedForDeletionPhotos(
+    page: number,
+    pageSize: number,
+    dateFilter: PhotoDateFilter = {},
+  ): Observable<PhotoPage> {
+    const params = this.photoPageParams(page, pageSize, dateFilter);
+    return this.http.get<PhotoPage>('/api/photos/marked-for-deletion', { params });
+  }
+
+  markForDeletion(id: string): Observable<void> {
+    return this.http.post<void>(`/api/photos/${id}/mark-for-deletion`, {});
+  }
+
+  restorePhoto(id: string): Observable<void> {
+    return this.http.post<void>(`/api/photos/${id}/restore`, {});
+  }
+
+  startScan(fullVerification = false): Observable<ScanJob> {
+    const params = new HttpParams().set('fullVerification', fullVerification);
+    return this.http.post<ScanJob>('/api/library/scans', {}, { params });
   }
 
   getScan(id: string): Observable<ScanJob> {
@@ -89,5 +198,95 @@ export class LibraryApi {
 
   cancelScan(id: string): Observable<ScanJob> {
     return this.http.post<ScanJob>(`/api/library/scans/${id}/cancel`, {});
+  }
+
+  startDuplicateAnalysis(): Observable<DuplicateAnalysisJob> {
+    return this.http.post<DuplicateAnalysisJob>('/api/library/duplicates', {});
+  }
+
+  getDuplicateAnalysis(id: string): Observable<DuplicateAnalysisJob> {
+    return this.http.get<DuplicateAnalysisJob>(`/api/library/duplicates/${id}`);
+  }
+
+  cancelDuplicateAnalysis(id: string): Observable<DuplicateAnalysisJob> {
+    return this.http.post<DuplicateAnalysisJob>(
+      `/api/library/duplicates/${id}/cancel`,
+      {},
+    );
+  }
+
+  getDuplicateSuggestions(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Observable<DuplicateSuggestionPage> {
+    const params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', pageSize);
+    return this.http.get<DuplicateSuggestionPage>(
+      `/api/library/duplicates/${id}/suggestions`,
+      { params },
+    );
+  }
+
+  reviewDuplicateSuggestion(
+    id: string,
+    decision: 'Duplicate' | 'NotDuplicate',
+  ): Observable<{
+    id: string;
+    decision: 'Duplicate' | 'NotDuplicate';
+    reviewedUtc: string;
+  }> {
+    return this.http.post<{
+      id: string;
+      decision: 'Duplicate' | 'NotDuplicate';
+      reviewedUtc: string;
+    }>(
+      `/api/library/duplicates/suggestions/${id}/review`,
+      { decision },
+    );
+  }
+
+  startQualityAnalysis(): Observable<QualityAnalysisJob> {
+    return this.http.post<QualityAnalysisJob>('/api/library/quality', {});
+  }
+
+  getQualityAnalysis(id: string): Observable<QualityAnalysisJob> {
+    return this.http.get<QualityAnalysisJob>(`/api/library/quality/${id}`);
+  }
+
+  cancelQualityAnalysis(id: string): Observable<QualityAnalysisJob> {
+    return this.http.post<QualityAnalysisJob>(
+      `/api/library/quality/${id}/cancel`,
+      {},
+    );
+  }
+
+  getQualityIssues(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Observable<QualityIssuePage> {
+    const params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', pageSize);
+    return this.http.get<QualityIssuePage>(
+      `/api/library/quality/${id}/issues`,
+      { params },
+    );
+  }
+
+  private photoPageParams(
+    page: number,
+    pageSize: number,
+    dateFilter: PhotoDateFilter,
+  ): HttpParams {
+    let params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', pageSize);
+    if (dateFilter.date) params = params.set('date', dateFilter.date);
+    if (dateFilter.fromDate) params = params.set('fromDate', dateFilter.fromDate);
+    if (dateFilter.toDate) params = params.set('toDate', dateFilter.toDate);
+    return params;
   }
 }

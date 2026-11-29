@@ -28,8 +28,11 @@ requests to the local .NET service. Use the **Choose library** menu to browse
 folders and select a library. The picker lists directories only, skips symbolic
 links, and excludes `/proc`, `/sys`, and `/dev`. The selected path is stored in
 `selected-library.txt` under the app data directory. Selecting a folder does not
-scan it; a separate confirmation is required to start a read-only scan. The
-Angular app can be built with `npm run build`.
+scan it; a separate confirmation is required to start a read-only scan. Normal
+scans skip files whose size and modification time match a complete catalog
+entry. Enable full verification in the confirmation dialog to re-read and
+rebuild every supported file; use this when content may have changed without
+changing either metadata value. The Angular app can be built with `npm run build`.
 
 ## Data and original files
 
@@ -40,8 +43,10 @@ Angular app can be built with `npm run build`.
   directory is restricted to the current Linux user. The selected library path
   is stored separately in `selected-library.txt`. The database stores relative
   media paths, file size and modification time, EXIF capture date when
-  available, image dimensions, image SHA-256, and processing errors. Previews
-  are stored separately under `thumbnails/`.
+  available, image dimensions, image SHA-256, optional visual signatures,
+  duplicate-analysis jobs and review decisions, photo-quality check jobs and
+  findings, and processing errors. Previews are stored separately under
+  `thumbnails/`.
 - The app displays the exact selected folder and data location in a
   confirmation dialog before starting a scan. Do not start a scan against a
   personal library until you have reviewed that path and behavior.
@@ -58,11 +63,38 @@ Angular app can be built with `npm run build`.
 ## Current scope
 
 The current milestone provides read-only media indexing, metadata storage,
-separate thumbnails, cancellable background scan jobs, and paginated browsing.
-Visual duplicate suggestions, albums/tags/ratings, and people detection are not
-implemented yet. People detection will remain disabled unless separately
-approved. No full-library duplicate analysis or release/deployment has been
-approved.
+separate thumbnails, cancellable background scan jobs with incremental rescans,
+and paginated browsing.
+The photo list supports an exact calendar date or an inclusive date range, using
+the capture date when available and the file date otherwise.
+Clicking a preview opens an enlarged view, and its path links to the original
+image served read-only through the local API. Duplicate analysis is an explicit,
+cancellable local job, separate from ordinary indexing. It compares existing
+SHA-256 hashes for exact copies and computes rotation-aware perceptual signatures
+for visual candidates; the current visual threshold is a minimum Hamming
+distance of 4 out of 63 bits. Results retain one qualifying visual match per
+distinct file content to avoid producing every pair in a dense visual cluster;
+exact matches include each file in the group. Suggestions are paginated and can
+be marked duplicate or not duplicate. Duplicate and quality review sections
+collapse as a whole; their individual photo entries stay visible when expanded.
+Files named `YYYYMMDD_number` with the
+same eight-digit date and different numeric suffixes are excluded from duplicate
+suggestions, including exact matches. A file can be marked for deletion from
+browsing or review; this only hides it from the library and future analyses.
+Marked files remain untouched in place, appear in a separate list, and can be
+restored. A separate cancellable quality check flags
+images when at least 99.5% of a sample resized to fit within 256 × 256 pixels is
+near black (≤5/255) or white (≥250/255), or when its Laplacian-variance
+sharpness score is below 10. These are
+heuristic review suggestions; intentionally dark, bright, or soft images can be
+flagged, and no files are changed automatically.
+
+The duplicate behavior is covered with generated exact, resized, rotated, and
+unrelated photo fixtures. Review those results and accept the matching behavior
+before running analysis across a personal library. The workspace `TestData/`
+folder and real libraries have not been analyzed. Albums/tags/ratings and people
+detection are not implemented; people detection will remain disabled unless
+separately approved. Release/deployment has not been approved.
 
 Run backend integration tests with `dotnet test PhotoManager.sln`; run frontend
 tests from `src/PhotoManager.Web` with `npm test -- --watch=false`.

@@ -114,11 +114,17 @@ public static class LibraryEndpoints
             using var selectionLock = await librarySelection.AcquireLockAsync(cancellationToken);
             var active = await db.IndexJobs.AnyAsync(
                 job => job.Status == "Queued" || job.Status == "Running",
-                cancellationToken);
+                cancellationToken) ||
+                await db.DuplicateAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.QualityAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken);
             if (active)
             {
                 return Results.Conflict(new ErrorResponse(
-                    "The selected library cannot be changed while a scan is active."));
+                    "The selected library cannot be changed while a scan or analysis is active."));
             }
 
             await librarySelection.SaveRootAsync(root, cancellationToken);
@@ -130,6 +136,7 @@ public static class LibraryEndpoints
         });
 
         app.MapPost("/api/library/scans", async (
+            bool? fullVerification,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoCatalogPaths catalogPaths,
@@ -147,10 +154,17 @@ public static class LibraryEndpoints
 
             var active = await db.IndexJobs.AnyAsync(
                 job => job.Status == "Queued" || job.Status == "Running",
-                cancellationToken);
+                cancellationToken) ||
+                await db.DuplicateAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.QualityAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken);
             if (active)
             {
-                return Results.Conflict(new ErrorResponse("A library scan is already running."));
+                return Results.Conflict(new ErrorResponse(
+                    "A library scan or analysis is already running."));
             }
 
             var job = new IndexJob
@@ -158,7 +172,8 @@ public static class LibraryEndpoints
                 Id = Guid.NewGuid(),
                 LibraryRoot = configuredRoot,
                 Status = "Queued",
-                CreatedUtc = DateTime.UtcNow
+                CreatedUtc = DateTime.UtcNow,
+                ForceFullVerification = fullVerification ?? false
             };
             db.IndexJobs.Add(job);
             await db.SaveChangesAsync(cancellationToken);
@@ -207,6 +222,9 @@ public static class LibraryEndpoints
         app.MapGet("/api/photos", async (
             int? page,
             int? pageSize,
+            DateOnly? date,
+            DateOnly? fromDate,
+            DateOnly? toDate,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoLibrarySelection librarySelection,
@@ -227,7 +245,17 @@ public static class LibraryEndpoints
 
             var root = librarySelection.GetRoot(configuration);
             var query = db.MediaItems.AsNoTracking()
-                .Where(item => root != null && item.LibraryRoot == root);
+                .Where(item =>
+                    root != null &&
+                    item.LibraryRoot == root &&
+                    item.MarkedForDeletionUtc == null);
+            var filtered = ApplyDateFilter(query, date, fromDate, toDate);
+            if (filtered.Error is not null)
+            {
+                return Results.BadRequest(new ErrorResponse(filtered.Error));
+            }
+
+            query = filtered.Query;
             var totalCount = await query.CountAsync(cancellationToken);
             var items = await query
                 .OrderByDescending(item => item.DateTakenUtc.HasValue)
@@ -249,10 +277,147 @@ public static class LibraryEndpoints
                     item.ThumbnailFileName == null
                         ? null
                         : $"/api/photos/{item.Id}/thumbnail",
+                    item.MediaType == "image"
+                        ? $"/api/photos/{item.Id}/original"
+                        : null,
                     item.ProcessingError))
                 .ToListAsync(cancellationToken);
 
             return Results.Ok(new PhotoPageResponse(items, pageNumber, size, totalCount));
+        });
+
+        app.MapGet("/api/photos/marked-for-deletion", async (
+            int? page,
+            int? pageSize,
+            DateOnly? date,
+            DateOnly? fromDate,
+            DateOnly? toDate,
+            PhotoCatalogDbContext db,
+            IConfiguration configuration,
+            PhotoLibrarySelection librarySelection,
+            CancellationToken cancellationToken) =>
+        {
+            var pageNumber = page ?? 1;
+            var size = pageSize ?? 60;
+            if (pageNumber < 1 || size is < 1 or > 100)
+            {
+                return Results.BadRequest(new ErrorResponse(
+                    "Page must be positive and pageSize must be between 1 and 100."));
+            }
+
+            if (pageNumber - 1 > int.MaxValue / size)
+            {
+                return Results.BadRequest(new ErrorResponse("The requested page is too large."));
+            }
+
+            var root = librarySelection.GetRoot(configuration);
+            var query = db.MediaItems.AsNoTracking()
+                .Where(item =>
+                    root != null &&
+                    item.LibraryRoot == root &&
+                    item.MarkedForDeletionUtc != null);
+            var filtered = ApplyDateFilter(query, date, fromDate, toDate);
+            if (filtered.Error is not null)
+            {
+                return Results.BadRequest(new ErrorResponse(filtered.Error));
+            }
+
+            query = filtered.Query;
+            var totalCount = await query.CountAsync(cancellationToken);
+            var items = await query
+                .OrderByDescending(item => item.DateTakenUtc.HasValue)
+                .ThenByDescending(item => item.DateTakenUtc)
+                .ThenByDescending(item => item.LastModifiedUtc)
+                .ThenBy(item => item.Id)
+                .Skip((pageNumber - 1) * size)
+                .Take(size)
+                .Select(item => new PhotoResponse(
+                    item.Id,
+                    item.FileName,
+                    item.RelativePath,
+                    item.MediaType,
+                    item.FileSize,
+                    item.DateTakenUtc,
+                    item.LastModifiedUtc,
+                    item.Width,
+                    item.Height,
+                    item.ThumbnailFileName == null
+                        ? null
+                        : $"/api/photos/{item.Id}/thumbnail",
+                    item.MediaType == "image"
+                        ? $"/api/photos/{item.Id}/original"
+                        : null,
+                    item.ProcessingError))
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(new PhotoPageResponse(items, pageNumber, size, totalCount));
+        });
+
+        app.MapPost("/api/photos/{id:guid}/mark-for-deletion", async (
+            Guid id,
+            PhotoCatalogDbContext db,
+            IConfiguration configuration,
+            PhotoCatalogPaths catalogPaths,
+            PhotoLibrarySelection librarySelection,
+            CancellationToken cancellationToken) =>
+            await UpdatePhotoDeletionMarkAsync(
+                id,
+                true,
+                db,
+                configuration,
+                catalogPaths,
+                librarySelection,
+                cancellationToken));
+
+        app.MapPost("/api/photos/{id:guid}/restore", async (
+            Guid id,
+            PhotoCatalogDbContext db,
+            IConfiguration configuration,
+            PhotoCatalogPaths catalogPaths,
+            PhotoLibrarySelection librarySelection,
+            CancellationToken cancellationToken) =>
+            await UpdatePhotoDeletionMarkAsync(
+                id,
+                false,
+                db,
+                configuration,
+                catalogPaths,
+                librarySelection,
+                cancellationToken));
+
+        app.MapGet("/api/photos/{id:guid}/original", async (
+            Guid id,
+            PhotoCatalogDbContext db,
+            IConfiguration configuration,
+            PhotoCatalogPaths catalogPaths,
+            PhotoLibrarySelection librarySelection,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var root = librarySelection.GetRoot(configuration);
+            if (root is null || !IsSafeRoot(root, catalogPaths))
+            {
+                return Results.NotFound();
+            }
+
+            var item = await db.MediaItems.AsNoTracking()
+                .SingleOrDefaultAsync(
+                    media => media.Id == id &&
+                             media.LibraryRoot == root &&
+                             media.MediaType == "image",
+                    cancellationToken);
+            if (item is null ||
+                !MediaPathResolver.TryResolve(root, item.RelativePath, out var path))
+            {
+                return Results.NotFound();
+            }
+
+            httpContext.Response.Headers["Cache-Control"] = "private, no-store";
+            httpContext.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            return Results.File(
+                path,
+                GetImageContentType(Path.GetExtension(path)),
+                enableRangeProcessing: true);
         });
 
         app.MapGet("/api/photos/{id:guid}/thumbnail", async (
@@ -287,6 +452,79 @@ public static class LibraryEndpoints
         });
     }
 
+    private static async Task<IResult> UpdatePhotoDeletionMarkAsync(
+        Guid id,
+        bool marked,
+        PhotoCatalogDbContext db,
+        IConfiguration configuration,
+        PhotoCatalogPaths catalogPaths,
+        PhotoLibrarySelection librarySelection,
+        CancellationToken cancellationToken)
+    {
+        var root = librarySelection.GetRoot(configuration);
+        if (root is null || !IsSafeRoot(root, catalogPaths))
+        {
+            return Results.NotFound();
+        }
+
+        var item = await db.MediaItems.SingleOrDefaultAsync(
+            media => media.Id == id && media.LibraryRoot == root,
+            cancellationToken);
+        if (item is null)
+        {
+            return Results.NotFound();
+        }
+
+        item.MarkedForDeletionUtc = marked
+            ? item.MarkedForDeletionUtc ?? DateTime.UtcNow
+            : null;
+        await db.SaveChangesAsync(cancellationToken);
+        return Results.NoContent();
+    }
+
+    private static (IQueryable<MediaItem> Query, string? Error) ApplyDateFilter(
+        IQueryable<MediaItem> query,
+        DateOnly? date,
+        DateOnly? fromDate,
+        DateOnly? toDate)
+    {
+        if (date is not null && (fromDate is not null || toDate is not null))
+        {
+            return (query, "Choose either one date or a date range, not both.");
+        }
+
+        if (fromDate is { } start && toDate is { } end && start > end)
+        {
+            return (query, "The start date must be on or before the end date.");
+        }
+
+        var effectiveStart = date ?? fromDate;
+        var effectiveEnd = date ?? toDate;
+        if (effectiveStart is { } firstDay)
+        {
+            var startUtc = ToLocalDateBoundaryUtc(firstDay);
+            query = query.Where(item =>
+                (item.DateTakenUtc ?? item.LastModifiedUtc) >= startUtc);
+        }
+
+        if (effectiveEnd is { } lastDay && lastDay != DateOnly.MaxValue)
+        {
+            var endUtc = ToLocalDateBoundaryUtc(lastDay.AddDays(1));
+            query = query.Where(item =>
+                (item.DateTakenUtc ?? item.LastModifiedUtc) < endUtc);
+        }
+
+        return (query, null);
+    }
+
+    private static DateTime ToLocalDateBoundaryUtc(DateOnly date)
+    {
+        var localBoundary = DateTime.SpecifyKind(
+            date.ToDateTime(TimeOnly.MinValue),
+            DateTimeKind.Local);
+        return localBoundary.ToUniversalTime();
+    }
+
     private static async Task<LibraryStatusResponse> GetLibraryStatusAsync(
         PhotoCatalogDbContext db,
         string? root,
@@ -294,6 +532,14 @@ public static class LibraryEndpoints
         CancellationToken cancellationToken)
     {
         var job = await db.IndexJobs.AsNoTracking()
+            .Where(item => root != null && item.LibraryRoot == root)
+            .OrderByDescending(item => item.CreatedUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+        var duplicateJob = await db.DuplicateAnalysisJobs.AsNoTracking()
+            .Where(item => root != null && item.LibraryRoot == root)
+            .OrderByDescending(item => item.CreatedUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+        var qualityJob = await db.QualityAnalysisJobs.AsNoTracking()
             .Where(item => root != null && item.LibraryRoot == root)
             .OrderByDescending(item => item.CreatedUtc)
             .FirstOrDefaultAsync(cancellationToken);
@@ -308,10 +554,21 @@ public static class LibraryEndpoints
                     cancellationToken),
             root,
             catalogPaths.Root,
-            job is null ? null : ToResponse(job));
+            job is null ? null : ToResponse(job),
+            duplicateJob is null ? null : new DuplicateAnalysisResponse(
+                duplicateJob.Id,
+                duplicateJob.Status,
+                duplicateJob.CreatedUtc,
+                duplicateJob.StartedUtc,
+                duplicateJob.CompletedUtc,
+                duplicateJob.DiscoveredCount,
+                duplicateJob.ProcessedCount,
+                duplicateJob.FailedCount,
+                duplicateJob.ErrorMessage),
+            qualityJob is null ? null : ToQualityResponse(qualityJob));
     }
 
-    private static bool IsSafeRoot(string root, PhotoCatalogPaths catalogPaths)
+    internal static bool IsSafeRoot(string root, PhotoCatalogPaths catalogPaths)
     {
         var directory = new DirectoryInfo(root);
         if (!directory.Exists ||
@@ -370,6 +627,20 @@ public static class LibraryEndpoints
         return false;
     }
 
+    private static string GetImageContentType(string extension) =>
+        extension.ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".gif" => "image/gif",
+            ".webp" => "image/webp",
+            ".bmp" => "image/bmp",
+            ".tif" or ".tiff" => "image/tiff",
+            ".heic" => "image/heic",
+            ".heif" => "image/heif",
+            _ => "application/octet-stream"
+        };
+
     private static ScanJobResponse ToResponse(IndexJob job) =>
         new(
             job.Id,
@@ -379,6 +650,21 @@ public static class LibraryEndpoints
             job.CompletedUtc,
             job.DiscoveredCount,
             job.ProcessedCount,
+            job.SkippedCount,
+            job.FailedCount,
+            job.ForceFullVerification,
+            job.ErrorMessage);
+
+    private static QualityAnalysisResponse ToQualityResponse(QualityAnalysisJob job) =>
+        new(
+            job.Id,
+            job.Status,
+            job.CreatedUtc,
+            job.StartedUtc,
+            job.CompletedUtc,
+            job.DiscoveredCount,
+            job.ProcessedCount,
+            job.FoundCount,
             job.FailedCount,
             job.ErrorMessage);
 
@@ -388,7 +674,32 @@ public static class LibraryEndpoints
         int MediaCount,
         string? RootPath,
         string DataDirectory,
-        ScanJobResponse? LatestScan);
+        ScanJobResponse? LatestScan,
+        DuplicateAnalysisResponse? LatestDuplicateAnalysis,
+        QualityAnalysisResponse? LatestQualityAnalysis);
+
+    private sealed record DuplicateAnalysisResponse(
+        Guid Id,
+        string Status,
+        DateTime CreatedUtc,
+        DateTime? StartedUtc,
+        DateTime? CompletedUtc,
+        int DiscoveredCount,
+        int ProcessedCount,
+        int FailedCount,
+        string? ErrorMessage);
+
+    private sealed record QualityAnalysisResponse(
+        Guid Id,
+        string Status,
+        DateTime CreatedUtc,
+        DateTime? StartedUtc,
+        DateTime? CompletedUtc,
+        int DiscoveredCount,
+        int ProcessedCount,
+        int FoundCount,
+        int FailedCount,
+        string? ErrorMessage);
 
     private sealed record DirectoryListingResponse(
         string Path,
@@ -407,7 +718,9 @@ public static class LibraryEndpoints
         DateTime? CompletedUtc,
         int DiscoveredCount,
         int ProcessedCount,
+        int SkippedCount,
         int FailedCount,
+        bool ForceFullVerification,
         string? ErrorMessage);
 
     private sealed record PhotoResponse(
@@ -421,6 +734,7 @@ public static class LibraryEndpoints
         int? Width,
         int? Height,
         string? ThumbnailUrl,
+        string? OriginalUrl,
         string? ProcessingError);
 
     private sealed record PhotoPageResponse(

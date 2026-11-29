@@ -9,9 +9,13 @@ var catalogPaths = new PhotoCatalogPaths();
 builder.Services.AddSingleton(catalogPaths);
 builder.Services.AddSingleton<PhotoLibrarySelection>();
 builder.Services.AddSingleton<IndexScanQueue>();
+builder.Services.AddSingleton<DuplicateAnalysisQueue>();
+builder.Services.AddSingleton<QualityAnalysisQueue>();
 builder.Services.AddDbContext<PhotoCatalogDbContext>(options =>
     options.UseSqlite($"Data Source={catalogPaths.Database}"));
 builder.Services.AddHostedService<LibraryIndexer>();
+builder.Services.AddHostedService<DuplicateAnalysisWorker>();
+builder.Services.AddHostedService<PhotoQualityWorker>();
 
 var app = builder.Build();
 
@@ -30,6 +34,26 @@ await using (var scope = app.Services.CreateAsyncScope())
         job.ErrorMessage = "The application stopped before this scan completed. Start a new scan to resume indexing.";
     }
 
+    var interruptedDuplicateJobs = await db.DuplicateAnalysisJobs
+        .Where(job => job.Status == "Queued" || job.Status == "Running")
+        .ToListAsync();
+    foreach (var job in interruptedDuplicateJobs)
+    {
+        job.Status = "Interrupted";
+        job.CompletedUtc = DateTime.UtcNow;
+        job.ErrorMessage = "The application stopped before duplicate analysis completed. Start a new analysis to try again.";
+    }
+
+    var interruptedQualityJobs = await db.QualityAnalysisJobs
+        .Where(job => job.Status == "Queued" || job.Status == "Running")
+        .ToListAsync();
+    foreach (var job in interruptedQualityJobs)
+    {
+        job.Status = "Interrupted";
+        job.CompletedUtc = DateTime.UtcNow;
+        job.ErrorMessage = "The application stopped before photo quality analysis completed. Start a new check to try again.";
+    }
+
     await db.SaveChangesAsync();
     if (OperatingSystem.IsLinux() && File.Exists(catalogPaths.Database))
     {
@@ -40,6 +64,8 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.MapLibraryEndpoints();
+app.MapDuplicateEndpoints();
+app.MapQualityAnalysisEndpoints();
 
 app.Run();
 
