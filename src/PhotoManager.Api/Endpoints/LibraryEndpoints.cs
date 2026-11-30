@@ -120,6 +120,9 @@ public static class LibraryEndpoints
                     cancellationToken) ||
                 await db.QualityAnalysisJobs.AnyAsync(
                     job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.PeopleAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
                     cancellationToken);
             if (active)
             {
@@ -159,6 +162,9 @@ public static class LibraryEndpoints
                     job => job.Status == "Queued" || job.Status == "Running",
                     cancellationToken) ||
                 await db.QualityAnalysisJobs.AnyAsync(
+                    job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.PeopleAnalysisJobs.AnyAsync(
                     job => job.Status == "Queued" || job.Status == "Running",
                     cancellationToken);
             if (active)
@@ -225,6 +231,7 @@ public static class LibraryEndpoints
             DateOnly? date,
             DateOnly? fromDate,
             DateOnly? toDate,
+            Guid? personId,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoLibrarySelection librarySelection,
@@ -249,6 +256,17 @@ public static class LibraryEndpoints
                     root != null &&
                     item.LibraryRoot == root &&
                     item.MarkedForDeletionUtc == null);
+            if (personId is { } selectedPersonId)
+            {
+                query = query.Where(item =>
+                    db.People.Any(person =>
+                        person.Id == selectedPersonId &&
+                        person.LibraryRoot == root) &&
+                    db.PhotoPeople.Any(photoPerson =>
+                        photoPerson.MediaItemId == item.Id &&
+                        photoPerson.PersonId == selectedPersonId));
+            }
+
             var filtered = ApplyDateFilter(query, date, fromDate, toDate);
             if (filtered.Error is not null)
             {
@@ -543,6 +561,10 @@ public static class LibraryEndpoints
             .Where(item => root != null && item.LibraryRoot == root)
             .OrderByDescending(item => item.CreatedUtc)
             .FirstOrDefaultAsync(cancellationToken);
+        var peopleJob = await db.PeopleAnalysisJobs.AsNoTracking()
+            .Where(item => root != null && item.LibraryRoot == root)
+            .OrderByDescending(item => item.CreatedUtc)
+            .FirstOrDefaultAsync(cancellationToken);
 
         return new LibraryStatusResponse(
             root is not null && IsSafeRoot(root, catalogPaths),
@@ -565,7 +587,9 @@ public static class LibraryEndpoints
                 duplicateJob.ProcessedCount,
                 duplicateJob.FailedCount,
                 duplicateJob.ErrorMessage),
-            qualityJob is null ? null : ToQualityResponse(qualityJob));
+            qualityJob is null ? null : ToQualityResponse(qualityJob),
+            peopleJob is null ? null : ToPeopleResponse(peopleJob));
+
     }
 
     internal static bool IsSafeRoot(string root, PhotoCatalogPaths catalogPaths)
@@ -668,6 +692,19 @@ public static class LibraryEndpoints
             job.FailedCount,
             job.ErrorMessage);
 
+    private static PeopleAnalysisResponse ToPeopleResponse(PeopleAnalysisJob job) =>
+        new(
+            job.Id,
+            job.Status,
+            job.CreatedUtc,
+            job.StartedUtc,
+            job.CompletedUtc,
+            job.DiscoveredCount,
+            job.ProcessedCount,
+            job.FoundCount,
+            job.FailedCount,
+            job.ErrorMessage);
+
     private sealed record LibraryStatusResponse(
         bool IsConfigured,
         string? FolderName,
@@ -676,7 +713,8 @@ public static class LibraryEndpoints
         string DataDirectory,
         ScanJobResponse? LatestScan,
         DuplicateAnalysisResponse? LatestDuplicateAnalysis,
-        QualityAnalysisResponse? LatestQualityAnalysis);
+        QualityAnalysisResponse? LatestQualityAnalysis,
+        PeopleAnalysisResponse? LatestPeopleAnalysis);
 
     private sealed record DuplicateAnalysisResponse(
         Guid Id,
@@ -690,6 +728,18 @@ public static class LibraryEndpoints
         string? ErrorMessage);
 
     private sealed record QualityAnalysisResponse(
+        Guid Id,
+        string Status,
+        DateTime CreatedUtc,
+        DateTime? StartedUtc,
+        DateTime? CompletedUtc,
+        int DiscoveredCount,
+        int ProcessedCount,
+        int FoundCount,
+        int FailedCount,
+        string? ErrorMessage);
+
+    private sealed record PeopleAnalysisResponse(
         Guid Id,
         string Status,
         DateTime CreatedUtc,

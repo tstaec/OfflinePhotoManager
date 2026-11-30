@@ -11,11 +11,16 @@ builder.Services.AddSingleton<PhotoLibrarySelection>();
 builder.Services.AddSingleton<IndexScanQueue>();
 builder.Services.AddSingleton<DuplicateAnalysisQueue>();
 builder.Services.AddSingleton<QualityAnalysisQueue>();
+builder.Services.AddSingleton<PeopleAnalysisQueue>();
+builder.Services.AddHttpClient("PeopleModels", client =>
+    client.Timeout = TimeSpan.FromMinutes(10));
+builder.Services.AddSingleton<PeopleModelStore>();
 builder.Services.AddDbContext<PhotoCatalogDbContext>(options =>
     options.UseSqlite($"Data Source={catalogPaths.Database}"));
 builder.Services.AddHostedService<LibraryIndexer>();
 builder.Services.AddHostedService<DuplicateAnalysisWorker>();
 builder.Services.AddHostedService<PhotoQualityWorker>();
+builder.Services.AddHostedService<PeopleDetectionWorker>();
 
 var app = builder.Build();
 
@@ -54,6 +59,16 @@ await using (var scope = app.Services.CreateAsyncScope())
         job.ErrorMessage = "The application stopped before photo quality analysis completed. Start a new check to try again.";
     }
 
+    var interruptedPeopleJobs = await db.PeopleAnalysisJobs
+        .Where(job => job.Status == "Queued" || job.Status == "Running")
+        .ToListAsync();
+    foreach (var job in interruptedPeopleJobs)
+    {
+        job.Status = "Interrupted";
+        job.CompletedUtc = DateTime.UtcNow;
+        job.ErrorMessage = "The application stopped before face analysis completed. Start a new analysis to try again.";
+    }
+
     await db.SaveChangesAsync();
     if (OperatingSystem.IsLinux() && File.Exists(catalogPaths.Database))
     {
@@ -66,6 +81,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 app.MapLibraryEndpoints();
 app.MapDuplicateEndpoints();
 app.MapQualityAnalysisEndpoints();
+app.MapPeopleEndpoints();
 
 app.Run();
 

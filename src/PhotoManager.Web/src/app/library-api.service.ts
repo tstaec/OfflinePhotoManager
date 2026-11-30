@@ -11,6 +11,7 @@ export interface LibraryStatus {
   latestScan: ScanJob | null;
   latestDuplicateAnalysis: DuplicateAnalysisJob | null;
   latestQualityAnalysis: QualityAnalysisJob | null;
+  latestPeopleAnalysis: PeopleAnalysisJob | null;
 }
 
 export interface DirectoryEntry {
@@ -64,6 +65,57 @@ export interface PhotoDateFilter {
   date?: string;
   fromDate?: string;
   toDate?: string;
+  personId?: string;
+}
+
+export interface PeopleAnalysisJob {
+  id: string;
+  status: string;
+  createdUtc: string;
+  startedUtc: string | null;
+  completedUtc: string | null;
+  discoveredCount: number;
+  processedCount: number;
+  foundCount: number;
+  failedCount: number;
+  errorMessage: string | null;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  photoCount: number;
+}
+
+export interface PeopleFace {
+  id: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  similarity: number | null;
+  photo: {
+    id: string;
+    fileName: string;
+    relativePath: string;
+    fileSize: number;
+    width: number | null;
+    height: number | null;
+    thumbnailUrl: string;
+    originalUrl: string;
+  };
+}
+
+export interface PeopleFacePage {
+  items: PeopleFace[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface SimilarFaces {
+  minimumSimilarity: number;
+  items: PeopleFace[];
 }
 
 export interface DuplicateAnalysisJob {
@@ -276,6 +328,87 @@ export class LibraryApi {
     );
   }
 
+  startPeopleAnalysis(consentGiven: boolean): Observable<PeopleAnalysisJob> {
+    return this.http.post<PeopleAnalysisJob>(
+      '/api/library/people-analysis',
+      { consentGiven },
+    );
+  }
+
+  getPeopleAnalysis(id: string): Observable<PeopleAnalysisJob> {
+    return this.http.get<PeopleAnalysisJob>(`/api/library/people-analysis/${id}`);
+  }
+
+  cancelPeopleAnalysis(id: string): Observable<PeopleAnalysisJob> {
+    return this.http.post<PeopleAnalysisJob>(
+      `/api/library/people-analysis/${id}/cancel`,
+      {},
+    );
+  }
+
+  getDetectedFaces(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Observable<PeopleFacePage> {
+    const params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', pageSize);
+    return this.http.get<PeopleFacePage>(
+      `/api/library/people-analysis/${id}/faces`,
+      { params },
+    );
+  }
+
+  getLatestDetectedFaces(page: number, pageSize: number): Observable<PeopleFacePage> {
+    const params = new HttpParams()
+      .set('page', page)
+      .set('pageSize', pageSize);
+    return this.http.get<PeopleFacePage>('/api/library/people/faces', { params });
+  }
+
+  getPeople(): Observable<Person[]> {
+    return this.http.get<Person[]>('/api/library/people');
+  }
+
+  createPerson(name: string): Observable<Person> {
+    return this.http.post<Person>('/api/library/people', { name });
+  }
+
+  findSimilarFaces(faceId: string): Observable<SimilarFaces> {
+    return this.http.post<SimilarFaces>(
+      `/api/library/people/faces/${faceId}/similar`,
+      {},
+    );
+  }
+
+  assignFaceToPerson(faceId: string, personId: string): Observable<void> {
+    return this.http.post<void>(
+      `/api/library/people/faces/${faceId}/assign`,
+      { personId },
+    );
+  }
+
+  deletePerson(personId: string): Observable<void> {
+    return this.http.delete<void>(`/api/library/people/${personId}`);
+  }
+
+  clearPeopleData(confirmed: boolean): Observable<void> {
+    return this.http.delete<void>('/api/library/people-data', {
+      body: { confirmed },
+    });
+  }
+
+  exportPeopleToXmp(photoId: string, confirmed: boolean): Observable<{
+    relativeSidecarPath: string;
+    personNames: string[];
+  }> {
+    return this.http.post<{
+      relativeSidecarPath: string;
+      personNames: string[];
+    }>(`/api/photos/${photoId}/people/export-xmp`, { confirmed });
+  }
+
   private photoPageParams(
     page: number,
     pageSize: number,
@@ -287,6 +420,7 @@ export class LibraryApi {
     if (dateFilter.date) params = params.set('date', dateFilter.date);
     if (dateFilter.fromDate) params = params.set('fromDate', dateFilter.fromDate);
     if (dateFilter.toDate) params = params.set('toDate', dateFilter.toDate);
+    if (dateFilter.personId) params = params.set('personId', dateFilter.personId);
     return params;
   }
 }

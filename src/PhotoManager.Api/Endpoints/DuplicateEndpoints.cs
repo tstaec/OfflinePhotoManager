@@ -33,7 +33,10 @@ public static class DuplicateEndpoints
             var qualityAnalysisActive = await db.QualityAnalysisJobs.AnyAsync(
                 job => job.Status == "Queued" || job.Status == "Running",
                 cancellationToken);
-            if (scanActive || analysisActive || qualityAnalysisActive)
+            var peopleAnalysisActive = await db.PeopleAnalysisJobs.AnyAsync(
+                job => job.Status == "Queued" || job.Status == "Running",
+                cancellationToken);
+            if (scanActive || analysisActive || qualityAnalysisActive || peopleAnalysisActive)
             {
                 return Results.Conflict(new ErrorResponse(
                     "A library scan or analysis is already running."));

@@ -18,6 +18,12 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    httpTesting.match('/api/library/people').forEach((request) => request.flush([]));
+    httpTesting
+      .match((request) => request.url === '/api/library/people/faces')
+      .forEach((request) =>
+        request.flush({ items: [], page: 1, pageSize: 30, totalCount: 0 }),
+      );
     httpTesting.verify();
   });
 
@@ -273,7 +279,7 @@ describe('App', () => {
 
     const page = fixture.nativeElement as HTMLElement;
     const form = page.querySelector(
-      'form[aria-label="Filter media by date"]',
+      'form[aria-label="Filter media by date and person"]',
     ) as HTMLFormElement;
     const inputs = form.querySelectorAll('input[type="date"]');
     (inputs[0] as HTMLInputElement).value = '2025-05-10';
@@ -419,7 +425,7 @@ describe('App', () => {
     fixture.detectChanges();
 
     (fixture.nativeElement.querySelector(
-      '.page-heading-actions button:nth-of-type(3)',
+      '.page-heading-actions button:nth-of-type(4)',
     ) as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('a match can be reported');
@@ -625,6 +631,177 @@ describe('App', () => {
       .toContain('soft.jpg');
   });
 
+  it('requires explicit consent, supports manual person tagging, filtering, and XMP export', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    httpTesting.expectOne('/api/library/people/faces?page=1&pageSize=30').flush({
+      items: [],
+      page: 1,
+      pageSize: 30,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library/people').flush([]);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const findPeopleButton = Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Find people');
+    expect(findPeopleButton).toBeDefined();
+    findPeopleButton!.click();
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Find faces in this photo library?');
+    httpTesting.expectNone(
+      (request) => request.method === 'POST' && request.url === '/api/library/people-analysis',
+    );
+
+    const consent = page.querySelector(
+      '[aria-labelledby="people-confirm-title"] input[type="checkbox"]',
+    ) as HTMLInputElement;
+    consent.checked = true;
+    consent.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (page.querySelector(
+      '[aria-labelledby="people-confirm-title"] .primary-button',
+    ) as HTMLButtonElement).click();
+
+    const start = httpTesting.expectOne('/api/library/people-analysis');
+    expect(start.request.body).toEqual({ consentGiven: true });
+    start.flush({
+      id: 'people-1',
+      status: 'Queued',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: null,
+      completedUtc: null,
+      discoveredCount: 1,
+      processedCount: 0,
+      foundCount: 0,
+      failedCount: 0,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library/people-analysis/people-1').flush({
+      id: 'people-1',
+      status: 'Completed',
+      createdUtc: '2025-01-02T00:00:00Z',
+      startedUtc: '2025-01-02T00:00:01Z',
+      completedUtc: '2025-01-02T00:00:02Z',
+      discoveredCount: 1,
+      processedCount: 1,
+      foundCount: 1,
+      failedCount: 0,
+      errorMessage: null,
+    });
+    httpTesting.expectOne('/api/library').flush({
+      ...readyLibrary(),
+      latestPeopleAnalysis: {
+        id: 'people-1',
+        status: 'Completed',
+        createdUtc: '2025-01-02T00:00:00Z',
+        startedUtc: '2025-01-02T00:00:01Z',
+        completedUtc: '2025-01-02T00:00:02Z',
+        discoveredCount: 1,
+        processedCount: 1,
+        foundCount: 1,
+        failedCount: 0,
+        errorMessage: null,
+      },
+    });
+    httpTesting.expectOne('/api/library/people/faces?page=1&pageSize=30').flush({
+      items: [
+        {
+          id: 'face-1',
+          x: 0.2,
+          y: 0.1,
+          width: 0.3,
+          height: 0.4,
+          similarity: null,
+          photo: {
+            id: 'photo-1',
+            fileName: 'portrait.jpg',
+            relativePath: 'portrait.jpg',
+            fileSize: 2048,
+            width: 120,
+            height: 80,
+            thumbnailUrl: '/api/photos/photo-1/thumbnail',
+            originalUrl: '/api/photos/photo-1/original',
+          },
+        },
+      ],
+      page: 1,
+      pageSize: 30,
+      totalCount: 1,
+    });
+    httpTesting.expectOne('/api/library/people').flush([]);
+    fixture.detectChanges();
+    expect(page.textContent).toContain('portrait.jpg');
+
+    const nameInput = page.querySelector(
+      'form[aria-label="Create a person"] input',
+    ) as HTMLInputElement;
+    nameInput.value = 'Alice';
+    nameInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (page.querySelector(
+      'form[aria-label="Create a person"] button[type="submit"]',
+    ) as HTMLButtonElement).click();
+    const createPerson = httpTesting.expectOne('/api/library/people');
+    expect(createPerson.request.body).toEqual({ name: 'Alice' });
+    createPerson.flush({ id: 'person-1', name: 'Alice', photoCount: 0 });
+    fixture.detectChanges();
+
+    const assignButton = Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Assign face');
+    assignButton!.click();
+    const assignFace = httpTesting.expectOne('/api/library/people/faces/face-1/assign');
+    expect(assignFace.request.body).toEqual({ personId: 'person-1' });
+    assignFace.flush(null);
+    httpTesting.expectOne('/api/library/people').flush([
+      { id: 'person-1', name: 'Alice', photoCount: 1 },
+    ]);
+    fixture.detectChanges();
+
+    const personFilter = page.querySelector(
+      'form[aria-label="Filter media by date and person"] select',
+    ) as HTMLSelectElement;
+    personFilter.value = 'person-1';
+    personFilter.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    (page.querySelector(
+      'form[aria-label="Filter media by date and person"] button[type="submit"]',
+    ) as HTMLButtonElement).click();
+    const filteredPhotos = httpTesting.expectOne(
+      (request) =>
+        request.url === '/api/photos' &&
+        request.params.get('personId') === 'person-1',
+    );
+    filteredPhotos.flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+
+    const exportButton = Array.from(page.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Write XMP sidecar');
+    exportButton!.click();
+    const exportRequest = httpTesting.expectOne(
+      '/api/photos/photo-1/people/export-xmp',
+    );
+    expect(exportRequest.request.body).toEqual({ confirmed: true });
+    exportRequest.flush({
+      relativeSidecarPath: 'portrait.xmp',
+      personNames: ['Alice'],
+    });
+    fixture.detectChanges();
+    expect(page.textContent).toContain('Wrote Alice to portrait.xmp.');
+  });
+
   it('reports an API failure instead of displaying an empty success state', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -659,6 +836,7 @@ function flushStartupRequests(httpTesting: HttpTestingController, configured: bo
           latestScan: null,
           latestDuplicateAnalysis: null,
           latestQualityAnalysis: null,
+          latestPeopleAnalysis: null,
         },
   );
 }
@@ -673,6 +851,7 @@ function readyLibrary() {
     latestScan: null,
     latestDuplicateAnalysis: null,
     latestQualityAnalysis: null,
+    latestPeopleAnalysis: null,
   };
 }
 

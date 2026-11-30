@@ -45,8 +45,9 @@ changing either metadata value. The Angular app can be built with `npm run build
   media paths, file size and modification time, EXIF capture date when
   available, image dimensions, image SHA-256, optional visual signatures,
   duplicate-analysis jobs and review decisions, photo-quality check jobs and
-  findings, and processing errors. Previews are stored separately under
-  `thumbnails/`.
+  findings, optional face locations and embeddings, person names and photo
+  assignments, and processing errors. Previews are stored separately under
+  `thumbnails/`; optional face-analysis models are stored under `people-models/`.
 - The app displays the exact selected folder and data location in a
   confirmation dialog before starting a scan. Do not start a scan against a
   personal library until you have reviewed that path and behavior.
@@ -60,11 +61,31 @@ changing either metadata value. The Angular app can be built with `npm run build
   from version control. Automated tests use generated files in temporary
   directories. Never modify, move, or upload `TestData/` originals.
 
+## Optional people detection
+
+People detection is disabled until you explicitly opt in from the app. It
+processes indexed images locally, and downloads two SHA-256-verified OpenCV Zoo
+models (about 37 MB) into the app data directory when first started. Photos and
+face data are not uploaded. Face locations and biometric embeddings are kept in
+the local catalog; names are only added by you, and similar-face suggestions
+never assign a name automatically. You can remove face data, names, and photo
+assignments from the catalog at any time.
+
+Writing person information to image metadata is a separate, per-photo action.
+It writes assigned names to an `.xmp` sidecar, preserving unrelated XMP data;
+the original image is never rewritten. Removing local people data does not
+remove or change existing XMP sidecars. Face analysis currently uses the
+OpenCvSharp Ubuntu 24.04 x64 native runtime package. Other Linux distributions
+and architectures have not been verified and may need a compatible OpenCV
+runtime package. On Ubuntu 24.04 x64, install the native Tesseract dependency
+with `sudo apt install libtesseract5` before running face analysis.
+
 ## Current scope
 
 The current milestone provides read-only media indexing, metadata storage,
 separate thumbnails, cancellable background scan jobs with incremental rescans,
-and paginated browsing.
+paginated browsing, and optional locally processed people detection with
+user-assigned names, person filtering, and explicit XMP-sidecar export.
 The photo list supports an exact calendar date or an inclusive date range, using
 the capture date when available and the file date otherwise.
 Clicking a preview opens an enlarged view, and its path links to the original
@@ -92,9 +113,9 @@ flagged, and no files are changed automatically.
 The duplicate behavior is covered with generated exact, resized, rotated, and
 unrelated photo fixtures. Review those results and accept the matching behavior
 before running analysis across a personal library. The workspace `TestData/`
-folder and real libraries have not been analyzed. Albums/tags/ratings and people
-detection are not implemented; people detection will remain disabled unless
-separately approved. Release/deployment has not been approved.
+folder and real libraries have not been analyzed. Face analysis and full-library
+duplicate analysis require separate explicit confirmation in the app.
+Albums/ratings and release/deployment are not implemented or approved.
 
 Run backend integration tests with `dotnet test PhotoManager.sln`; run frontend
 tests from `src/PhotoManager.Web` with `npm test -- --watch=false`.

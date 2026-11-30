@@ -19,10 +19,15 @@ import {
   Photo,
   PhotoDateFilter,
   PhotoPage,
+  PeopleAnalysisJob,
+  PeopleFace,
+  PeopleFacePage,
+  Person,
   QualityAnalysisJob,
   QualityIssue,
   QualityIssuePage,
   ScanJob,
+  SimilarFaces,
 } from './library-api.service';
 
 const browserDisplayableExtensions = new Set([
@@ -50,6 +55,7 @@ export class App implements OnInit {
   protected readonly exactDateFilter = signal('');
   protected readonly fromDateFilter = signal('');
   protected readonly toDateFilter = signal('');
+  protected readonly personFilterId = signal('');
   protected readonly appliedDateFilter = signal<PhotoDateFilter>({});
   protected readonly dateFilterError = signal<string | null>(null);
   protected readonly viewingMarkedForDeletion = signal(false);
@@ -87,6 +93,28 @@ export class App implements OnInit {
   protected readonly qualityAnalysisConsent = signal(false);
   protected readonly isLoadingQualityIssues = signal(false);
   protected readonly qualityError = signal<string | null>(null);
+  protected readonly peopleAnalysis = signal<PeopleAnalysisJob | null>(null);
+  protected readonly peopleFaces = signal<PeopleFacePage | null>(null);
+  protected readonly peoplePage = signal(1);
+  protected readonly people = signal<Person[]>([]);
+  protected readonly selectedPersonId = signal('');
+  protected readonly newPersonName = signal('');
+  protected readonly isLoadingPeople = signal(false);
+  protected readonly isCreatingPerson = signal(false);
+  protected readonly isStartingPeopleAnalysis = signal(false);
+  protected readonly isPeopleConfirmationOpen = signal(false);
+  protected readonly peopleAnalysisConsent = signal(false);
+  protected readonly isLoadingPeopleFaces = signal(false);
+  protected readonly peopleError = signal<string | null>(null);
+  protected readonly similarFaceSeedId = signal<string | null>(null);
+  protected readonly similarFaces = signal<SimilarFaces | null>(null);
+  protected readonly findingSimilarFaces = signal(false);
+  protected readonly assigningFaceId = signal<string | null>(null);
+  protected readonly isPeopleDataRemovalOpen = signal(false);
+  protected readonly peopleDataRemovalConsent = signal(false);
+  protected readonly isClearingPeopleData = signal(false);
+  protected readonly xmpExportPhotoId = signal<string | null>(null);
+  protected readonly xmpExportMessage = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadPage();
@@ -120,6 +148,19 @@ export class App implements OnInit {
             } else if (status.latestQualityAnalysis.status === 'Completed') {
               this.loadQualityIssues(1);
             }
+          }
+          if (status.latestPeopleAnalysis) {
+            this.peopleAnalysis.set(status.latestPeopleAnalysis);
+            if (
+              status.latestPeopleAnalysis.status === 'Queued' ||
+              status.latestPeopleAnalysis.status === 'Running'
+            ) {
+              this.watchPeopleAnalysis(status.latestPeopleAnalysis.id);
+            }
+          }
+          if (status.isConfigured) {
+            this.loadPeopleFaces(1);
+            this.loadPeople();
           }
         },
         error: () =>
@@ -180,6 +221,10 @@ export class App implements OnInit {
     if (field === 'toDate') this.toDateFilter.set(value);
   }
 
+  protected updatePersonFilter(event: Event): void {
+    this.personFilterId.set((event.target as HTMLSelectElement).value);
+  }
+
   protected applyDateFilter(event?: Event): void {
     event?.preventDefault();
     const date = this.exactDateFilter();
@@ -200,6 +245,7 @@ export class App implements OnInit {
       ...(date ? { date } : {}),
       ...(fromDate ? { fromDate } : {}),
       ...(toDate ? { toDate } : {}),
+      ...(this.personFilterId() ? { personId: this.personFilterId() } : {}),
     });
     this.loadPage(1);
   }
@@ -208,6 +254,7 @@ export class App implements OnInit {
     this.exactDateFilter.set('');
     this.fromDateFilter.set('');
     this.toDateFilter.set('');
+    this.personFilterId.set('');
     this.appliedDateFilter.set({});
     this.dateFilterError.set(null);
     this.loadPage(1);
@@ -292,17 +339,22 @@ export class App implements OnInit {
           this.exactDateFilter.set('');
           this.fromDateFilter.set('');
           this.toDateFilter.set('');
+          this.personFilterId.set('');
           this.appliedDateFilter.set({});
           this.dateFilterError.set(null);
           this.duplicateAnalysis.set(status.latestDuplicateAnalysis);
           this.qualityAnalysis.set(status.latestQualityAnalysis);
+          this.peopleAnalysis.set(status.latestPeopleAnalysis);
           this.duplicateSuggestions.set(null);
           this.qualityIssues.set(null);
+          this.peopleFaces.set(null);
+          this.similarFaces.set(null);
           this.duplicatePage.set(1);
           this.qualityPage.set(1);
           this.isSelectingLibrary.set(false);
           this.closeLibraryPicker();
           this.loadPage(1);
+          this.loadPeople();
           if (status.latestQualityAnalysis?.status === 'Completed') {
             this.loadQualityIssues(1);
           } else if (
@@ -311,6 +363,13 @@ export class App implements OnInit {
           ) {
             this.watchQualityAnalysis(status.latestQualityAnalysis.id);
           }
+          if (
+            status.latestPeopleAnalysis?.status === 'Queued' ||
+            status.latestPeopleAnalysis?.status === 'Running'
+          ) {
+            this.watchPeopleAnalysis(status.latestPeopleAnalysis.id);
+          }
+          this.loadPeopleFaces(1);
         },
         error: (response: { error?: { message?: string } }) => {
           this.libraryPickerError.set(
@@ -571,6 +630,274 @@ export class App implements OnInit {
     return result ? Math.ceil(result.totalCount / result.pageSize) : 1;
   }
 
+  protected requestPeopleAnalysisConfirmation(): void {
+    this.isPeopleConfirmationOpen.set(true);
+    this.peopleAnalysisConsent.set(false);
+    this.peopleError.set(null);
+  }
+
+  protected closePeopleAnalysisConfirmation(): void {
+    this.isPeopleConfirmationOpen.set(false);
+    this.peopleAnalysisConsent.set(false);
+  }
+
+  protected updatePeopleAnalysisConsent(event: Event): void {
+    this.peopleAnalysisConsent.set(
+      (event.target as HTMLInputElement).checked,
+    );
+  }
+
+  protected startPeopleAnalysis(): void {
+    if (!this.peopleAnalysisConsent()) return;
+
+    this.isPeopleConfirmationOpen.set(false);
+    this.isStartingPeopleAnalysis.set(true);
+    this.peopleError.set(null);
+    this.similarFaces.set(null);
+    this.api
+      .startPeopleAnalysis(true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (job) => {
+          this.peopleAnalysis.set(job);
+          this.isStartingPeopleAnalysis.set(false);
+          this.watchPeopleAnalysis(job.id);
+        },
+        error: (response: { error?: { message?: string } }) => {
+          this.peopleError.set(
+            response.error?.message ?? 'Could not start local people detection.',
+          );
+          this.isStartingPeopleAnalysis.set(false);
+        },
+      });
+  }
+
+  protected cancelPeopleAnalysis(): void {
+    const job = this.peopleAnalysis();
+    if (!job) return;
+
+    this.api
+      .cancelPeopleAnalysis(job.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => this.peopleAnalysis.set(updated),
+        error: () => this.peopleError.set('Could not cancel people detection.'),
+      });
+  }
+
+  protected loadPeopleFaces(page = this.peoplePage()): void {
+    this.isLoadingPeopleFaces.set(true);
+    this.peopleError.set(null);
+    this.api
+      .getLatestDetectedFaces(page, 30)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.peopleFaces.set(result);
+          this.peoplePage.set(result.page);
+          this.isLoadingPeopleFaces.set(false);
+        },
+        error: () => {
+          this.peopleError.set('Could not load detected faces.');
+          this.isLoadingPeopleFaces.set(false);
+        },
+      });
+  }
+
+  protected loadPeople(): void {
+    this.isLoadingPeople.set(true);
+    this.api
+      .getPeople()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.people.set(result);
+          if (!result.some((person) => person.id === this.selectedPersonId())) {
+            this.selectedPersonId.set('');
+          }
+          this.isLoadingPeople.set(false);
+        },
+        error: () => {
+          this.peopleError.set('Could not load saved people.');
+          this.isLoadingPeople.set(false);
+        },
+      });
+  }
+
+  protected updateSelectedPerson(event: Event): void {
+    this.selectedPersonId.set((event.target as HTMLSelectElement).value);
+  }
+
+  protected updateNewPersonName(event: Event): void {
+    this.newPersonName.set((event.target as HTMLInputElement).value);
+  }
+
+  protected createPerson(event?: Event): void {
+    event?.preventDefault();
+    const name = this.newPersonName().trim();
+    if (!name || this.isCreatingPerson()) return;
+
+    this.isCreatingPerson.set(true);
+    this.peopleError.set(null);
+    this.api
+      .createPerson(name)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (person) => {
+          this.people.update((people) => [...people, person].sort((a, b) =>
+            a.name.localeCompare(b.name),
+          ));
+          this.selectedPersonId.set(person.id);
+          this.newPersonName.set('');
+          this.isCreatingPerson.set(false);
+        },
+        error: (response: { error?: { message?: string } }) => {
+          this.peopleError.set(
+            response.error?.message ?? 'Could not create this person.',
+          );
+          this.isCreatingPerson.set(false);
+        },
+      });
+  }
+
+  protected assignFace(faceId: string): void {
+    const personId = this.selectedPersonId();
+    if (!personId) return;
+
+    this.assigningFaceId.set(faceId);
+    this.peopleError.set(null);
+    this.api
+      .assignFaceToPerson(faceId, personId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.assigningFaceId.set(null);
+          this.loadPeople();
+        },
+        error: () => {
+          this.peopleError.set('Could not assign this photo to the selected person.');
+          this.assigningFaceId.set(null);
+        },
+      });
+  }
+
+  protected findSimilarFaces(face: PeopleFace): void {
+    this.findingSimilarFaces.set(true);
+    this.similarFaceSeedId.set(face.id);
+    this.similarFaces.set(null);
+    this.peopleError.set(null);
+    this.api
+      .findSimilarFaces(face.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.similarFaces.set(result);
+          this.findingSimilarFaces.set(false);
+        },
+        error: () => {
+          this.peopleError.set('Could not find similar faces.');
+          this.findingSimilarFaces.set(false);
+        },
+      });
+  }
+
+  protected assignSimilarFace(face: PeopleFace): void {
+    this.assignFace(face.id);
+  }
+
+  protected get hasPreviousPeoplePage(): boolean {
+    return this.peoplePage() > 1;
+  }
+
+  protected get hasNextPeoplePage(): boolean {
+    const result = this.peopleFaces();
+    return result !== null && this.peoplePage() * result.pageSize < result.totalCount;
+  }
+
+  protected get totalPeoplePages(): number {
+    const result = this.peopleFaces();
+    return result ? Math.ceil(result.totalCount / result.pageSize) : 1;
+  }
+
+  protected requestPeopleDataRemoval(): void {
+    this.isPeopleDataRemovalOpen.set(true);
+    this.peopleDataRemovalConsent.set(false);
+  }
+
+  protected closePeopleDataRemoval(): void {
+    this.isPeopleDataRemovalOpen.set(false);
+    this.peopleDataRemovalConsent.set(false);
+  }
+
+  protected updatePeopleDataRemovalConsent(event: Event): void {
+    this.peopleDataRemovalConsent.set(
+      (event.target as HTMLInputElement).checked,
+    );
+  }
+
+  protected clearPeopleData(): void {
+    if (!this.peopleDataRemovalConsent()) return;
+
+    this.isClearingPeopleData.set(true);
+    this.peopleError.set(null);
+    this.api
+      .clearPeopleData(true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.people.set([]);
+          this.selectedPersonId.set('');
+          this.personFilterId.set('');
+          this.peopleFaces.set({
+            items: [],
+            page: 1,
+            pageSize: 30,
+            totalCount: 0,
+          });
+          this.similarFaces.set(null);
+          this.appliedDateFilter.update(({ date, fromDate, toDate }) => ({
+            ...(date ? { date } : {}),
+            ...(fromDate ? { fromDate } : {}),
+            ...(toDate ? { toDate } : {}),
+          }));
+          this.closePeopleDataRemoval();
+          this.isClearingPeopleData.set(false);
+          this.loadPage(1);
+        },
+        error: (response: { error?: { message?: string } }) => {
+          this.peopleError.set(
+            response.error?.message ?? 'Could not remove saved face data.',
+          );
+          this.isClearingPeopleData.set(false);
+        },
+      });
+  }
+
+  protected exportPeopleToXmp(photoId: string): void {
+    this.xmpExportPhotoId.set(photoId);
+    this.xmpExportMessage.set(null);
+    this.peopleError.set(null);
+    this.api
+      .exportPeopleToXmp(photoId, true)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.xmpExportMessage.set(
+            `Wrote ${result.personNames.join(', ')} to ${result.relativeSidecarPath}.`,
+          );
+          this.xmpExportPhotoId.set(null);
+        },
+        error: (response: { error?: { detail?: string; message?: string } }) => {
+          this.peopleError.set(
+            response.error?.detail ??
+              response.error?.message ??
+              'Could not write an XMP sidecar.',
+          );
+          this.xmpExportPhotoId.set(null);
+        },
+      });
+  }
+
   protected get hasPreviousDuplicatePage(): boolean {
     return this.duplicatePage() > 1;
   }
@@ -726,6 +1053,32 @@ export class App implements OnInit {
           }
         },
         error: () => this.qualityError.set('Could not read photo quality check progress.'),
+      });
+  }
+
+  private watchPeopleAnalysis(id: string): void {
+    interval(1500)
+      .pipe(
+        startWith(0),
+        switchMap(() => this.api.getPeopleAnalysis(id)),
+        takeWhile(
+          (job) => job.status === 'Queued' || job.status === 'Running',
+          true,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (job) => {
+          this.peopleAnalysis.set(job);
+          if (job.status !== 'Queued' && job.status !== 'Running') {
+            this.api.getStatus().subscribe((status) => this.library.set(status));
+            if (job.status === 'Completed') {
+              this.loadPeopleFaces(1);
+              this.loadPeople();
+            }
+          }
+        },
+        error: () => this.peopleError.set('Could not read people analysis progress.'),
       });
   }
 

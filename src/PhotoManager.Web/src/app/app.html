@@ -42,7 +42,7 @@
         <button
           class="secondary-button"
           type="button"
-          [disabled]="!library()?.isConfigured || isStartingQualityAnalysis() || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+          [disabled]="!library()?.isConfigured || isStartingQualityAnalysis() || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
           (click)="requestQualityAnalysisConfirmation()"
         >
           Check photo quality
@@ -50,7 +50,15 @@
         <button
           class="secondary-button"
           type="button"
-          [disabled]="!library()?.isConfigured || isStartingDuplicateAnalysis() || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+          [disabled]="!library()?.isConfigured || isStartingPeopleAnalysis() || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
+          (click)="requestPeopleAnalysisConfirmation()"
+        >
+          Find people
+        </button>
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="!library()?.isConfigured || isStartingDuplicateAnalysis() || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
           (click)="requestDuplicateAnalysisConfirmation()"
         >
           Find duplicates
@@ -58,7 +66,7 @@
         <button
           class="primary-button"
           type="button"
-          [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running'"
+          [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running'"
           (click)="requestScanConfirmation()"
         >
           @if (isStartingScan()) {
@@ -346,6 +354,66 @@
       </div>
     }
 
+    @if (isPeopleConfirmationOpen() && library(); as configuredLibrary) {
+      <div class="dialog-backdrop">
+        <section
+          class="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="people-confirm-title"
+        >
+          <p class="eyebrow">Optional local face analysis</p>
+          <h2 id="people-confirm-title">Find faces in this photo library?</h2>
+          <p class="scan-path">{{ configuredLibrary.rootPath }}</p>
+          <p>
+            This will read indexed images locally and download two verified
+            OpenCV Zoo models (about 37 MB) into
+            <code>{{ configuredLibrary.dataDirectory }}/people-models</code>.
+            No photos or face data are uploaded.
+          </p>
+          <p>
+            Face locations and biometric embeddings are stored in the local
+            catalog. Embeddings can be used to suggest visually similar faces,
+            but the app will never identify or name anyone automatically.
+            You assign names and review every suggested match.
+          </p>
+          <p class="safety-note">
+            Originals remain read-only. You can remove the app's local face data
+            and person tags at any time. Exporting names to an XMP sidecar is a
+            separate action for each photo.
+          </p>
+          <label class="duplicate-consent">
+            <input
+              type="checkbox"
+              [checked]="peopleAnalysisConsent()"
+              (change)="updatePeopleAnalysisConsent($event)"
+            />
+            <span>
+              I explicitly opt in to local face processing of this selected
+              library and storage of face embeddings until I remove them.
+            </span>
+          </label>
+          <div class="dialog-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              (click)="closePeopleAnalysisConfirmation()"
+            >
+              Not now
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="!peopleAnalysisConsent() || isStartingPeopleAnalysis()"
+              (click)="startPeopleAnalysis()"
+            >
+              {{ isStartingPeopleAnalysis() ? 'Starting…' : 'Confirm and find faces' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
     @if (scan(); as job) {
       <section class="scan-panel" aria-live="polite" aria-label="Library scan progress">
         <div class="scan-panel__main">
@@ -462,6 +530,47 @@
       </section>
     }
 
+    @if (peopleAnalysis(); as job) {
+      <section
+        class="scan-panel"
+        aria-live="polite"
+        aria-label="People analysis progress"
+      >
+        <div class="scan-panel__main">
+          <div
+            class="scan-spinner"
+            [class.scan-spinner--stopped]="job.status !== 'Running' && job.status !== 'Queued'"
+            aria-hidden="true"
+          ></div>
+          <div>
+            <strong>
+              @switch (job.status) {
+                @case ('Queued') { Face analysis queued }
+                @case ('Running') { Analyzing faces locally }
+                @case ('Completed') { Face analysis complete }
+                @case ('Cancelled') { Face analysis cancelled }
+                @case ('Interrupted') { Face analysis interrupted }
+                @default { Face analysis failed }
+              }
+            </strong>
+            <p>
+              {{ job.processedCount }} of {{ job.discoveredCount }} images checked
+              · {{ job.foundCount }} faces found
+              · {{ job.failedCount }} unavailable or changed
+            </p>
+            @if (job.errorMessage) {
+              <p class="inline-error">{{ job.errorMessage }}</p>
+            }
+          </div>
+        </div>
+        @if (job.status === 'Running' || job.status === 'Queued') {
+          <button class="text-button" type="button" (click)="cancelPeopleAnalysis()">
+            Cancel face analysis
+          </button>
+        }
+      </section>
+    }
+
     @if (error()) {
       <p class="error-banner" role="alert">{{ error() }}</p>
     }
@@ -473,6 +582,9 @@
     }
     @if (qualityError()) {
       <p class="error-banner" role="alert">{{ qualityError() }}</p>
+    }
+    @if (peopleError()) {
+      <p class="error-banner" role="alert">{{ peopleError() }}</p>
     }
     @if (collectionActionError()) {
       <p class="error-banner" role="alert">{{ collectionActionError() }}</p>
@@ -717,6 +829,242 @@
       </details>
     }
 
+    @if (library()?.isConfigured) {
+      <section class="duplicate-review" aria-labelledby="people-review-title">
+        <div class="duplicate-review-heading">
+          <div>
+            <p class="eyebrow">Optional · local processing</p>
+            <h2 id="people-review-title">People</h2>
+            <p>
+              Names are assigned by you. Similar-face matches are suggestions and
+              never apply a label automatically.
+            </p>
+          </div>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="isClearingPeopleData() || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running'"
+            (click)="requestPeopleDataRemoval()"
+          >
+            Remove face data and person tags
+          </button>
+        </div>
+
+        <form class="page-heading-actions" aria-label="Create a person" (submit)="createPerson($event)">
+          <label>
+            Add a person name
+            <input
+              type="text"
+              maxlength="100"
+              [value]="newPersonName()"
+              (input)="updateNewPersonName($event)"
+            />
+          </label>
+          <button
+            class="secondary-button"
+            type="submit"
+            [disabled]="!newPersonName().trim() || isCreatingPerson()"
+          >
+            {{ isCreatingPerson() ? 'Saving…' : 'Add person' }}
+          </button>
+        </form>
+
+        <label>
+          Assign selected faces to
+          <select [value]="selectedPersonId()" (change)="updateSelectedPerson($event)">
+            <option value="">Choose a person</option>
+            @for (person of people(); track person.id) {
+              <option [value]="person.id">{{ person.name }} · {{ person.photoCount }} photos</option>
+            }
+          </select>
+        </label>
+
+        @if (isLoadingPeople()) {
+          <p aria-live="polite">Loading saved people…</p>
+        }
+        @if (xmpExportMessage()) {
+          <p class="safety-note" role="status">{{ xmpExportMessage() }}</p>
+        }
+
+        @if (peopleFaces(); as result) {
+          <p>{{ result.totalCount }} detected faces · embeddings remain in the local catalog.</p>
+          @if (result.items.length) {
+            <div class="duplicate-pair-list">
+              @for (face of result.items; track face.id) {
+                <article class="duplicate-pair">
+                  <div class="duplicate-photo">
+                    <div style="position: relative; width: 7rem; flex: 0 0 7rem;">
+                      <img
+                        [src]="face.photo.thumbnailUrl"
+                        [alt]="'Detected face in ' + face.photo.fileName"
+                        style="display: block; width: 100%; height: auto; border-radius: 0.45rem;"
+                        loading="lazy"
+                      />
+                      <span
+                        aria-hidden="true"
+                        style="position: absolute; box-sizing: border-box; border: 2px solid #315de8; pointer-events: none;"
+                        [style.left.%]="face.x * 100"
+                        [style.top.%]="face.y * 100"
+                        [style.width.%]="face.width * 100"
+                        [style.height.%]="face.height * 100"
+                      ></span>
+                    </div>
+                    <div class="duplicate-photo-details">
+                      <a [href]="face.photo.originalUrl" target="_blank" rel="noopener noreferrer">
+                        {{ face.photo.fileName }}
+                      </a>
+                      <p [title]="face.photo.relativePath">{{ face.photo.relativePath }}</p>
+                      <span>
+                        Face region · {{ face.photo.width && face.photo.height ? face.photo.width + ' × ' + face.photo.height : 'dimensions unavailable' }}
+                      </span>
+                      <div class="duplicate-review-actions">
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          [disabled]="!selectedPersonId() || assigningFaceId() === face.id"
+                          (click)="assignFace(face.id)"
+                        >
+                          {{ assigningFaceId() === face.id ? 'Saving…' : 'Assign face' }}
+                        </button>
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          [disabled]="findingSimilarFaces()"
+                          (click)="findSimilarFaces(face)"
+                        >
+                          {{ findingSimilarFaces() && similarFaceSeedId() === face.id ? 'Searching…' : 'Find similar' }}
+                        </button>
+                        <button
+                          class="secondary-button"
+                          type="button"
+                          [disabled]="xmpExportPhotoId() === face.photo.id"
+                          (click)="exportPeopleToXmp(face.photo.id)"
+                        >
+                          {{ xmpExportPhotoId() === face.photo.id ? 'Writing…' : 'Write XMP sidecar' }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  @if (similarFaceSeedId() === face.id && similarFaces(); as similar) {
+                    <div class="duplicate-pair-review">
+                      @if (similar.items.length) {
+                        <div class="duplicate-pair-list">
+                          @for (match of similar.items; track match.id) {
+                            <div class="duplicate-photo">
+                              <img [src]="match.photo.thumbnailUrl" [alt]="match.photo.fileName" loading="lazy" />
+                              <div class="duplicate-photo-details">
+                                <a [href]="match.photo.originalUrl" target="_blank" rel="noopener noreferrer">
+                                  {{ match.photo.fileName }}
+                                </a>
+                                <p>{{ match.similarity !== null ? (match.similarity * 100).toFixed(1) + '% similar' : 'Similarity unavailable' }}</p>
+                                <button
+                                  class="secondary-button"
+                                  type="button"
+                                  [disabled]="!selectedPersonId() || assigningFaceId() === match.id"
+                                  (click)="assignSimilarFace(match)"
+                                >
+                                  Add to selected person
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      } @else {
+                        <p>No similar faces met the suggestion threshold.</p>
+                      }
+                      <p>
+                        Suggested at cosine similarity ≥
+                        {{ (similar.minimumSimilarity * 100).toFixed(1) }}%.
+                        Review every match before assigning it.
+                      </p>
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+          } @else if (isLoadingPeopleFaces()) {
+            <div class="empty-state" aria-live="polite">
+              <h3>Loading faces</h3>
+            </div>
+          } @else if (peopleAnalysis()?.status === 'Completed') {
+            <div class="empty-state">
+              <h3>No faces detected</h3>
+              <p>Try a new analysis after adding or rescanning photos.</p>
+            </div>
+          } @else if (!peopleAnalysis()) {
+            <p>Face analysis is disabled until you explicitly opt in.</p>
+          }
+          @if (result.totalCount > result.pageSize) {
+            <nav class="pagination" aria-label="Detected face pages">
+              <button
+                class="secondary-button"
+                type="button"
+                [disabled]="!hasPreviousPeoplePage || isLoadingPeopleFaces()"
+                (click)="loadPeopleFaces(peoplePage() - 1)"
+              >
+                Previous
+              </button>
+              <span>Page {{ peoplePage() }} of {{ totalPeoplePages }}</span>
+              <button
+                class="secondary-button"
+                type="button"
+                [disabled]="!hasNextPeoplePage || isLoadingPeopleFaces()"
+                (click)="loadPeopleFaces(peoplePage() + 1)"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        } @else if (!peopleFaces() && !peopleAnalysis()) {
+          <p>Face analysis is disabled until you explicitly opt in.</p>
+        }
+        @if (isLoadingPeopleFaces()) {
+          <p aria-live="polite">Loading detected faces…</p>
+        }
+      </section>
+    }
+
+    @if (isPeopleDataRemovalOpen()) {
+      <div class="dialog-backdrop">
+        <section
+          class="confirmation-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="people-data-removal-title"
+        >
+          <p class="eyebrow">Remove local people data</p>
+          <h2 id="people-data-removal-title">Remove face data and person tags?</h2>
+          <p>
+            This permanently removes saved face embeddings, face locations,
+            person names, and photo assignments from the local catalog. It does
+            not delete or change originals. Existing XMP sidecars are left
+            untouched.
+          </p>
+          <label class="duplicate-consent">
+            <input
+              type="checkbox"
+              [checked]="peopleDataRemovalConsent()"
+              (change)="updatePeopleDataRemovalConsent($event)"
+            />
+            <span>I understand this removes all app-managed people data for the selected library.</span>
+          </label>
+          <div class="dialog-actions">
+            <button class="secondary-button" type="button" (click)="closePeopleDataRemoval()">
+              Keep data
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              [disabled]="!peopleDataRemovalConsent() || isClearingPeopleData()"
+              (click)="clearPeopleData()"
+            >
+              {{ isClearingPeopleData() ? 'Removing…' : 'Remove people data' }}
+            </button>
+          </div>
+        </section>
+      </div>
+    }
+
     <div class="collection-toolbar">
       <div>
         <h2>{{ viewingMarkedForDeletion() ? 'Marked for deletion' : 'All media' }}</h2>
@@ -733,7 +1081,7 @@
 
     <form
       class="page-heading-actions"
-      aria-label="Filter media by date"
+      aria-label="Filter media by date and person"
       (submit)="applyDateFilter($event)"
     >
       <label>
@@ -760,6 +1108,17 @@
           (input)="updateDateFilter('toDate', $event)"
         />
       </label>
+      @if (!viewingMarkedForDeletion() && people().length) {
+        <label>
+          Person
+          <select [value]="personFilterId()" (change)="updatePersonFilter($event)">
+            <option value="">All people</option>
+            @for (person of people(); track person.id) {
+              <option [value]="person.id">{{ person.name }}</option>
+            }
+          </select>
+        </label>
+      }
       <button class="secondary-button" type="submit">Apply</button>
       <button class="secondary-button" type="button" (click)="clearDateFilter()">
         Clear

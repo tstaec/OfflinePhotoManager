@@ -15,15 +15,18 @@ public sealed class PhotoCatalogPaths
 
         Root = Path.Combine(dataHome, "photo-manager");
         Thumbnails = Path.Combine(Root, "thumbnails");
+        PeopleModels = Path.Combine(Root, "people-models");
         Database = Path.Combine(Root, "catalog.db");
         SelectedLibrary = Path.Combine(Root, "selected-library.txt");
 
         CreatePrivateDirectory(Root);
         CreatePrivateDirectory(Thumbnails);
+        CreatePrivateDirectory(PeopleModels);
     }
 
     public string Root { get; }
     public string Thumbnails { get; }
+    public string PeopleModels { get; }
     public string Database { get; }
     public string SelectedLibrary { get; }
 
