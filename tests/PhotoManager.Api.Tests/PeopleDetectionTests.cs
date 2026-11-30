@@ -216,6 +216,127 @@ public sealed class PeopleDetectionTests
         }
     }
 
+    [Fact]
+    public async Task SimilarFaceSuggestionsExcludePhotosAlreadyAssignedToSelectedPerson()
+    {
+        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-similar-faces-");
+        var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
+        var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        var photoNames = new[] { "seed.jpg", "assigned.jpg", "unassigned.jpg" };
+
+        try
+        {
+            foreach (var photoName in photoNames)
+            {
+                using var image = new MagickImage(MagickColors.Blue, 32, 24);
+                image.Write(Path.Combine(libraryRoot.FullName, photoName), MagickFormat.Jpeg);
+            }
+
+            Environment.SetEnvironmentVariable(
+                "XDG_DATA_HOME",
+                Path.Combine(temporaryRoot.FullName, "data"));
+            using var factory = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(builder =>
+                    builder.ConfigureAppConfiguration((_, configuration) =>
+                        configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                        {
+                            ["PhotoLibrary:RootPath"] = libraryRoot.FullName
+                        })));
+            using var client = factory.CreateClient();
+
+            Assert.Equal("Completed", (await StartAndWaitForScanAsync(client)).Status);
+            using var page = await GetJsonAsync(client, "/api/photos?page=1&pageSize=60");
+            var photoIds = page.RootElement.GetProperty("items")
+                .EnumerateArray()
+                .ToDictionary(
+                    item => item.GetProperty("fileName").GetString()!,
+                    item => item.GetProperty("id").GetGuid());
+
+            var createPerson = await client.PostAsJsonAsync(
+                "/api/library/people",
+                new { name = "Alice" });
+            Assert.Equal(HttpStatusCode.Created, createPerson.StatusCode);
+            using var createdPerson = JsonDocument.Parse(
+                await createPerson.Content.ReadAsStringAsync());
+            var personId = createdPerson.RootElement.GetProperty("id").GetGuid();
+
+            var analysisJobId = Guid.NewGuid();
+            var faceIds = photoNames.ToDictionary(_ => _, _ => Guid.NewGuid());
+            var embeddingValues = new[] { 1f, 0f, 0f, 0f };
+            var embedding = new byte[embeddingValues.Length * sizeof(float)];
+            Buffer.BlockCopy(embeddingValues, 0, embedding, 0, embedding.Length);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PhotoCatalogDbContext>();
+                db.PeopleAnalysisJobs.Add(new PeopleAnalysisJob
+                {
+                    Id = analysisJobId,
+                    LibraryRoot = libraryRoot.FullName,
+                    Status = "Completed",
+                    ConsentGrantedUtc = DateTime.UtcNow,
+                    CreatedUtc = DateTime.UtcNow,
+                    CompletedUtc = DateTime.UtcNow,
+                    DiscoveredCount = photoNames.Length,
+                    ProcessedCount = photoNames.Length,
+                    FoundCount = photoNames.Length
+                });
+                foreach (var photoName in photoNames)
+                {
+                    db.DetectedFaces.Add(new DetectedFace
+                    {
+                        Id = faceIds[photoName],
+                        AnalysisJobId = analysisJobId,
+                        LibraryRoot = libraryRoot.FullName,
+                        MediaItemId = photoIds[photoName],
+                        X = 0.2f,
+                        Y = 0.1f,
+                        Width = 0.3f,
+                        Height = 0.4f,
+                        Embedding = embedding,
+                        CreatedUtc = DateTime.UtcNow
+                    });
+                }
+
+                await db.SaveChangesAsync();
+            }
+
+            var assign = await client.PostAsJsonAsync(
+                $"/api/library/people/faces/{faceIds["assigned.jpg"]}/assign",
+                new { personId });
+            Assert.Equal(HttpStatusCode.NoContent, assign.StatusCode);
+
+            var similarUrl =
+                $"/api/library/people/faces/{faceIds["seed.jpg"]}/similar";
+            var assignedFilteredResponse = await client.PostAsJsonAsync(
+                similarUrl,
+                new { personId });
+            Assert.Equal(HttpStatusCode.OK, assignedFilteredResponse.StatusCode);
+            using var assignedFiltered = JsonDocument.Parse(
+                await assignedFilteredResponse.Content.ReadAsStringAsync());
+            var assignedFilteredNames = assignedFiltered.RootElement
+                .GetProperty("items")
+                .EnumerateArray()
+                .Select(item => item.GetProperty("photo").GetProperty("fileName").GetString())
+                .ToArray();
+            Assert.Equal(new[] { "unassigned.jpg" }, assignedFilteredNames);
+
+            var unfilteredResponse = await client.PostAsJsonAsync(
+                similarUrl,
+                new { personId = (Guid?)null });
+            Assert.Equal(HttpStatusCode.OK, unfilteredResponse.StatusCode);
+            using var unfiltered = JsonDocument.Parse(
+                await unfilteredResponse.Content.ReadAsStringAsync());
+            Assert.Equal(
+                2,
+                unfiltered.RootElement.GetProperty("items").GetArrayLength());
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", originalXdgDataHome);
+            temporaryRoot.Delete(recursive: true);
+        }
+    }
+
     private static async Task<JobStatus> StartAndWaitForScanAsync(HttpClient client)
     {
         var accepted = await client.PostAsync("/api/library/scans", content: null);

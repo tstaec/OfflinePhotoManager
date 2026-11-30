@@ -651,8 +651,9 @@ describe('App', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
-    const findPeopleButton = Array.from(page.querySelectorAll('button'))
-      .find((button) => button.textContent?.trim() === 'Find people');
+    const findPeopleButton = page.querySelector<HTMLButtonElement>(
+      'button[aria-label="Find people"]',
+    );
     expect(findPeopleButton).toBeDefined();
     findPeopleButton!.click();
     fixture.detectChanges();
@@ -800,6 +801,123 @@ describe('App', () => {
     });
     fixture.detectChanges();
     expect(page.textContent).toContain('Wrote Alice to portrait.xmp.');
+  });
+
+  it('removes a similar face after it is successfully assigned to a person', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [],
+      page: 1,
+      pageSize: 60,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    httpTesting.expectOne('/api/library/people/faces?page=1&pageSize=30').flush({
+      items: [
+        {
+          id: 'seed-face',
+          x: 0.1,
+          y: 0.1,
+          width: 0.3,
+          height: 0.3,
+          similarity: null,
+          photo: {
+            id: 'seed-photo',
+            fileName: 'seed.jpg',
+            relativePath: 'seed.jpg',
+            fileSize: 2048,
+            width: 120,
+            height: 80,
+            thumbnailUrl: '/api/photos/seed-photo/thumbnail',
+            originalUrl: '/api/photos/seed-photo/original',
+          },
+        },
+      ],
+      page: 1,
+      pageSize: 30,
+      totalCount: 1,
+    });
+    httpTesting.expectOne('/api/library/people').flush([
+      { id: 'person-1', name: 'Alice', photoCount: 0 },
+    ]);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const peopleSection = page.querySelector(
+      'section[aria-labelledby="people-review-title"]',
+    ) as HTMLElement;
+    const personSelect = peopleSection.querySelector('select') as HTMLSelectElement;
+    personSelect.value = 'person-1';
+    personSelect.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    const findSimilarButton = Array.from(peopleSection.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Find similar');
+    findSimilarButton!.click();
+    const similarRequest = httpTesting.expectOne(
+      '/api/library/people/faces/seed-face/similar',
+    );
+    expect(similarRequest.request.body).toEqual({ personId: 'person-1' });
+    similarRequest.flush({
+      minimumSimilarity: 0.72,
+      items: [
+        {
+          id: 'similar-face',
+          x: 0.2,
+          y: 0.2,
+          width: 0.25,
+          height: 0.25,
+          similarity: 0.9,
+          photo: {
+            id: 'similar-photo',
+            fileName: 'similar.jpg',
+            relativePath: 'similar.jpg',
+            fileSize: 3072,
+            width: 80,
+            height: 160,
+            thumbnailUrl: '/api/photos/similar-photo/thumbnail',
+            originalUrl: '/api/photos/similar-photo/original',
+          },
+        },
+      ],
+    });
+    fixture.detectChanges();
+    expect(peopleSection.textContent).toContain('similar.jpg');
+
+    const similarPhotoButton = peopleSection.querySelector<HTMLButtonElement>(
+      '.similar-photo-preview',
+    );
+    expect(similarPhotoButton).not.toBeNull();
+    similarPhotoButton!.click();
+    fixture.detectChanges();
+    const previewDialog = page.querySelector<HTMLElement>(
+      '[aria-labelledby="lightbox-title"]',
+    );
+    expect(previewDialog?.textContent).toContain('similar.jpg');
+    expect(previewDialog?.querySelector('img')?.getAttribute('src')).toBe(
+      '/api/photos/similar-photo/original',
+    );
+    previewDialog?.querySelector<HTMLButtonElement>('button')?.click();
+    fixture.detectChanges();
+    expect(page.querySelector('[aria-labelledby="lightbox-title"]')).toBeNull();
+
+    const addToPersonButton = Array.from(peopleSection.querySelectorAll('button'))
+      .find((button) => button.textContent?.trim() === 'Add to selected person');
+    addToPersonButton!.click();
+    fixture.detectChanges();
+    const assignRequest = httpTesting.expectOne(
+      '/api/library/people/faces/similar-face/assign',
+    );
+    expect(peopleSection.textContent).toContain('similar.jpg');
+    assignRequest.flush(null);
+    httpTesting.expectOne('/api/library/people').flush([
+      { id: 'person-1', name: 'Alice', photoCount: 1 },
+    ]);
+    fixture.detectChanges();
+
+    expect(peopleSection.textContent).not.toContain('similar.jpg');
+    expect(peopleSection.textContent).toContain('seed.jpg');
   });
 
   it('reports an API failure instead of displaying an empty success state', () => {

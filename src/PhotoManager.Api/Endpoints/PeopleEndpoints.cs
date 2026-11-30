@@ -328,6 +328,7 @@ public static class PeopleEndpoints
 
         app.MapPost("/api/library/people/faces/{faceId:guid}/similar", async (
             Guid faceId,
+            [FromBody] SimilarFacesRequest request,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoLibrarySelection librarySelection,
@@ -339,6 +340,15 @@ public static class PeopleEndpoints
             {
                 return Results.Conflict(new ErrorResponse(
                     "Complete people analysis before requesting face suggestions."));
+            }
+
+            if (request.PersonId is Guid personId &&
+                !await db.People.AnyAsync(
+                    person => person.Id == personId && person.LibraryRoot == root,
+                    cancellationToken))
+            {
+                return Results.BadRequest(new ErrorResponse(
+                    "Choose a person from the selected library before requesting face suggestions."));
             }
 
             var seed = await db.DetectedFaces.AsNoTracking()
@@ -353,20 +363,29 @@ public static class PeopleEndpoints
             }
 
             var candidates = new PriorityQueue<SimilarFace, float>();
+            var candidateFaces = db.DetectedFaces.AsNoTracking()
+                .Where(face =>
+                    face.AnalysisJobId == latestJob.Id &&
+                    face.LibraryRoot == root &&
+                    face.Id != seed.Id &&
+                    face.MediaItemId != seed.MediaItemId &&
+                    db.MediaItems.Any(photo =>
+                        photo.Id == face.MediaItemId &&
+                        photo.LibraryRoot == root &&
+                        photo.MarkedForDeletionUtc == null));
+            if (request.PersonId is Guid selectedPersonId)
+            {
+                candidateFaces = candidateFaces.Where(face =>
+                    !db.PhotoPeople.Any(assignment =>
+                        assignment.MediaItemId == face.MediaItemId &&
+                        assignment.PersonId == selectedPersonId));
+            }
+
             var offset = 0;
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var batch = await db.DetectedFaces.AsNoTracking()
-                    .Where(face =>
-                        face.AnalysisJobId == latestJob.Id &&
-                        face.LibraryRoot == root &&
-                        face.Id != seed.Id &&
-                        face.MediaItemId != seed.MediaItemId &&
-                        db.MediaItems.Any(photo =>
-                            photo.Id == face.MediaItemId &&
-                            photo.LibraryRoot == root &&
-                            photo.MarkedForDeletionUtc == null))
+                var batch = await candidateFaces
                     .OrderBy(face => face.Id)
                     .Skip(offset)
                     .Take(500)
@@ -726,6 +745,7 @@ public static class PeopleEndpoints
     private sealed record PeopleAnalysisRequest(bool ConsentGiven);
     private sealed record CreatePersonRequest(string? Name);
     private sealed record AssignFaceRequest(Guid PersonId);
+    private sealed record SimilarFacesRequest(Guid? PersonId);
     private sealed record ClearPeopleDataRequest(bool Confirmed);
     private sealed record XmpExportRequest(bool Confirmed);
     private sealed record SimilarFaceData(Guid FaceId, Guid MediaItemId, byte[] Embedding);

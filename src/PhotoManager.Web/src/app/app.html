@@ -1,12 +1,28 @@
 <main class="app-shell">
   <header class="topbar">
     <a class="brand" href="/" aria-label="Photo Manager home">
-      <span class="brand-mark" aria-hidden="true">P</span>
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter">
+          <rect x="3" y="4" width="18" height="16" />
+          <circle cx="8.5" cy="9" r="1.5" />
+          <path d="m21 15-5-5L5 20" />
+        </svg>
+      </span>
       <span>Photo Manager</span>
     </a>
     <div class="topbar-actions">
-      <button class="secondary-button" type="button" (click)="openLibraryPicker()">
-        Choose library
+      <button
+        class="secondary-button"
+        type="button"
+        aria-label="Choose library folder"
+        title="Choose library folder"
+        (click)="openLibraryPicker()"
+      >
+        <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+          <path d="M3 6h7l2 2h9v11H3z" />
+          <path d="M3 8h18" />
+        </svg>
+        Library
       </button>
       <div class="topbar-status" aria-live="polite">
         <span class="status-dot" [class.status-dot--ready]="library()?.isConfigured"></span>
@@ -34,45 +50,73 @@
         <button
           class="secondary-button"
           type="button"
+          [attr.aria-label]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
+          [title]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
           [disabled]="!library()?.isConfigured"
           (click)="toggleMarkedForDeletion()"
         >
-          {{ viewingMarkedForDeletion() ? 'Browse photos' : 'Marked for deletion' }}
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M5 4h14v16l-7-4-7 4z" />
+          </svg>
+          {{ viewingMarkedForDeletion() ? 'All photos' : 'Marked' }}
         </button>
         <button
           class="secondary-button"
           type="button"
+          aria-label="Check photo quality"
+          title="Check photo quality"
           [disabled]="!library()?.isConfigured || isStartingQualityAnalysis() || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
           (click)="requestQualityAnalysisConfirmation()"
         >
-          Check photo quality
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4 19 19 4M7 4l1.5 3.5L12 9l-3.5 1.5L7 14l-1.5-3.5L2 9l3.5-1.5zM17 13l1.2 2.8L21 17l-2.8 1.2L17 21l-1.2-2.8L13 17l2.8-1.2z" />
+          </svg>
+          Quality
         </button>
         <button
           class="secondary-button"
           type="button"
+          aria-label="Find people"
+          title="Find people"
           [disabled]="!library()?.isConfigured || isStartingPeopleAnalysis() || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
           (click)="requestPeopleAnalysisConfirmation()"
         >
-          Find people
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <circle cx="9" cy="8" r="3" />
+            <path d="M3 20v-1a6 6 0 0 1 12 0v1M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20" />
+          </svg>
+          People
         </button>
         <button
           class="secondary-button"
           type="button"
+          aria-label="Find duplicates"
+          title="Find duplicates"
           [disabled]="!library()?.isConfigured || isStartingDuplicateAnalysis() || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running' || scan()?.status === 'Queued' || scan()?.status === 'Running'"
           (click)="requestDuplicateAnalysisConfirmation()"
         >
-          Find duplicates
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <rect x="3" y="3" width="12" height="14" />
+            <path d="M9 7h3M9 11h3M8 21h13V7" />
+          </svg>
+          Duplicates
         </button>
         <button
           class="primary-button"
           type="button"
+          aria-label="Scan library"
+          title="Scan library"
           [disabled]="!library()?.isConfigured || isStartingScan() || scan()?.status === 'Queued' || scan()?.status === 'Running' || duplicateAnalysis()?.status === 'Queued' || duplicateAnalysis()?.status === 'Running' || qualityAnalysis()?.status === 'Queued' || qualityAnalysis()?.status === 'Running' || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running'"
           (click)="requestScanConfirmation()"
         >
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M20 7v5h-5M4 17v-5h5" />
+            <path d="M5.5 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.5-3" />
+          </svg>
           @if (isStartingScan()) {
-            Starting…
+            Starting
           } @else {
-            Scan library
+            Scan
           }
         </button>
       </div>
@@ -893,16 +937,15 @@
               @for (face of result.items; track face.id) {
                 <article class="duplicate-pair">
                   <div class="duplicate-photo">
-                    <div style="position: relative; width: 7rem; flex: 0 0 7rem;">
+                    <div class="people-face-preview">
                       <img
                         [src]="face.photo.thumbnailUrl"
                         [alt]="'Detected face in ' + face.photo.fileName"
-                        style="display: block; width: 100%; height: auto; border-radius: 0.45rem;"
                         loading="lazy"
                       />
                       <span
+                        class="face-region-box"
                         aria-hidden="true"
-                        style="position: absolute; box-sizing: border-box; border: 2px solid #315de8; pointer-events: none;"
                         [style.left.%]="face.x * 100"
                         [style.top.%]="face.y * 100"
                         [style.width.%]="face.width * 100"
@@ -951,7 +994,15 @@
                         <div class="duplicate-pair-list">
                           @for (match of similar.items; track match.id) {
                             <div class="duplicate-photo">
-                              <img [src]="match.photo.thumbnailUrl" [alt]="match.photo.fileName" loading="lazy" />
+                              <button
+                                class="similar-photo-preview"
+                                type="button"
+                                [attr.aria-label]="'Enlarge ' + match.photo.fileName"
+                                [title]="'Enlarge ' + match.photo.fileName"
+                                (click)="openSimilarPhoto(match)"
+                              >
+                                <img [src]="match.photo.thumbnailUrl" [alt]="match.photo.fileName" loading="lazy" />
+                              </button>
                               <div class="duplicate-photo-details">
                                 <a [href]="match.photo.originalUrl" target="_blank" rel="noopener noreferrer">
                                   {{ match.photo.fileName }}

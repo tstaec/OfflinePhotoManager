@@ -39,6 +39,11 @@ const browserDisplayableExtensions = new Set([
   '.bmp',
 ]);
 
+type PhotoPreview = Pick<
+  Photo,
+  'fileName' | 'relativePath' | 'width' | 'height' | 'thumbnailUrl' | 'originalUrl'
+>;
+
 @Component({
   imports: [DatePipe],
   selector: 'app-root',
@@ -51,7 +56,7 @@ export class App implements OnInit {
 
   protected readonly library = signal<LibraryStatus | null>(null);
   protected readonly photos = signal<PhotoPage | null>(null);
-  protected readonly selectedPhoto = signal<Photo | null>(null);
+  protected readonly selectedPhoto = signal<PhotoPreview | null>(null);
   protected readonly exactDateFilter = signal('');
   protected readonly fromDateFilter = signal('');
   protected readonly toDateFilter = signal('');
@@ -386,11 +391,17 @@ export class App implements OnInit {
     }
   }
 
+  protected openSimilarPhoto(face: PeopleFace): void {
+    if (face.photo.originalUrl || face.photo.thumbnailUrl) {
+      this.selectedPhoto.set(face.photo);
+    }
+  }
+
   protected closePhoto(): void {
     this.selectedPhoto.set(null);
   }
 
-  protected getEnlargedPhotoUrl(photo: Photo): string | null {
+  protected getEnlargedPhotoUrl(photo: PhotoPreview): string | null {
     const extension = photo.fileName.slice(photo.fileName.lastIndexOf('.')).toLowerCase();
     return photo.originalUrl && browserDisplayableExtensions.has(extension)
       ? photo.originalUrl
@@ -713,7 +724,7 @@ export class App implements OnInit {
         next: (result) => {
           this.people.set(result);
           if (!result.some((person) => person.id === this.selectedPersonId())) {
-            this.selectedPersonId.set('');
+            this.selectPerson('');
           }
           this.isLoadingPeople.set(false);
         },
@@ -725,7 +736,15 @@ export class App implements OnInit {
   }
 
   protected updateSelectedPerson(event: Event): void {
-    this.selectedPersonId.set((event.target as HTMLSelectElement).value);
+    this.selectPerson((event.target as HTMLSelectElement).value);
+  }
+
+  private selectPerson(personId: string): void {
+    if (this.selectedPersonId() === personId) return;
+
+    this.selectedPersonId.set(personId);
+    this.similarFaces.set(null);
+    this.similarFaceSeedId.set(null);
   }
 
   protected updateNewPersonName(event: Event): void {
@@ -747,7 +766,7 @@ export class App implements OnInit {
           this.people.update((people) => [...people, person].sort((a, b) =>
             a.name.localeCompare(b.name),
           ));
-          this.selectedPersonId.set(person.id);
+          this.selectPerson(person.id);
           this.newPersonName.set('');
           this.isCreatingPerson.set(false);
         },
@@ -761,6 +780,14 @@ export class App implements OnInit {
   }
 
   protected assignFace(faceId: string): void {
+    this.saveFaceAssignment(faceId, false);
+  }
+
+  protected assignSimilarFace(face: PeopleFace): void {
+    this.saveFaceAssignment(face.id, true);
+  }
+
+  private saveFaceAssignment(faceId: string, removeFromSimilarFaces: boolean): void {
     const personId = this.selectedPersonId();
     if (!personId) return;
 
@@ -771,6 +798,13 @@ export class App implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
+          if (removeFromSimilarFaces) {
+            this.similarFaces.update((result) =>
+              result
+                ? { ...result, items: result.items.filter((match) => match.id !== faceId) }
+                : result,
+            );
+          }
           this.assigningFaceId.set(null);
           this.loadPeople();
         },
@@ -782,16 +816,19 @@ export class App implements OnInit {
   }
 
   protected findSimilarFaces(face: PeopleFace): void {
+    const personId = this.selectedPersonId() || null;
     this.findingSimilarFaces.set(true);
     this.similarFaceSeedId.set(face.id);
     this.similarFaces.set(null);
     this.peopleError.set(null);
     this.api
-      .findSimilarFaces(face.id)
+      .findSimilarFaces(face.id, personId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
-          this.similarFaces.set(result);
+          if ((this.selectedPersonId() || null) === personId) {
+            this.similarFaces.set(result);
+          }
           this.findingSimilarFaces.set(false);
         },
         error: () => {
@@ -799,10 +836,6 @@ export class App implements OnInit {
           this.findingSimilarFaces.set(false);
         },
       });
-  }
-
-  protected assignSimilarFace(face: PeopleFace): void {
-    this.assignFace(face.id);
   }
 
   protected get hasPreviousPeoplePage(): boolean {

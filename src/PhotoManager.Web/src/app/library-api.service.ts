@@ -375,10 +375,13 @@ export class LibraryApi {
     return this.http.post<Person>('/api/library/people', { name });
   }
 
-  findSimilarFaces(faceId: string): Observable<SimilarFaces> {
+  findSimilarFaces(
+    faceId: string,
+    personId: string | null,
+  ): Observable<SimilarFaces> {
     return this.http.post<SimilarFaces>(
       `/api/library/people/faces/${faceId}/similar`,
-      {},
+      { personId },
     );
   }
 
