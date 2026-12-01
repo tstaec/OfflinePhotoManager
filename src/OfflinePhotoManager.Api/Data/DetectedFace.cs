@@ -1,4 +1,4 @@
-namespace PhotoManager.Api.Data;
+namespace OfflinePhotoManager.Api.Data;
 
 public sealed class DetectedFace
 {

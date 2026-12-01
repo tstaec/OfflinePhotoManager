@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\PhotoManager.Api\PhotoManager.Api.csproj" />
+    <ProjectReference Include="..\..\src\OfflinePhotoManager.Api\OfflinePhotoManager.Api.csproj" />
   </ItemGroup>
 
 </Project>

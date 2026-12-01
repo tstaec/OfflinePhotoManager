@@ -1,0 +1,524 @@
+:host {
+  display: block;
+}
+
+.reorganization-workspace {
+  width: min(1540px, 92vw);
+  margin: 0 auto;
+  padding: 2.2rem 0 4rem;
+}
+
+.reorganization-heading,
+.reorganization-section-heading,
+.reorganization-copy,
+.reorganization-pagination,
+.reorganization-picker-actions,
+.reorganization-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.reorganization-heading {
+  align-items: flex-end;
+  margin-bottom: 1.8rem;
+}
+
+.reorganization-workspace h1,
+.reorganization-workspace h2,
+.reorganization-workspace h3,
+.reorganization-workspace p {
+  margin-top: 0;
+}
+
+.reorganization-workspace h1 {
+  margin-bottom: 0.35rem;
+  font-size: clamp(2rem, 3.2vw, 3rem);
+  letter-spacing: -0.045em;
+}
+
+.reorganization-workspace h2 {
+  margin-bottom: 0.35rem;
+  font-size: 1.25rem;
+}
+
+.reorganization-workspace h3 {
+  font-size: 0.95rem;
+}
+
+.reorganization-workspace .subtitle,
+.reorganization-copy p,
+.reorganization-empty,
+.reorganization-path {
+  color: var(--muted);
+}
+
+.reorganization-workspace .eyebrow {
+  margin-bottom: 0.45rem;
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reorganization-destination,
+.reorganization-tree,
+.reorganization-review,
+.reorganization-copy,
+.reorganization-job {
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.reorganization-destination,
+.reorganization-copy,
+.reorganization-job {
+  padding: 1.15rem;
+}
+
+.reorganization-destination {
+  margin-bottom: 1.25rem;
+}
+
+.reorganization-safety {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.reorganization-target-fields {
+  display: grid;
+  grid-template-columns: minmax(17rem, 1fr) minmax(12rem, 0.6fr) auto auto;
+  align-items: end;
+  gap: 0.8rem;
+}
+
+.reorganization-target-fields > label,
+.reorganization-add-folder {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.reorganization-target-input {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.reorganization-workspace input[type='text'],
+.reorganization-workspace select {
+  min-width: 0;
+  min-height: 2.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0;
+  padding: 0.55rem 0.65rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.reorganization-target-input input {
+  flex: 1;
+}
+
+.reorganization-target-preview {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.reorganization-target-preview strong {
+  color: var(--text);
+}
+
+.reorganization-layout {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.28fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.reorganization-tree,
+.reorganization-review {
+  min-width: 0;
+  padding: 1rem;
+}
+
+.reorganization-section-heading {
+  margin-bottom: 1rem;
+}
+
+.reorganization-section-heading > span,
+.reorganization-counts {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.reorganization-folder-list {
+  max-height: 24rem;
+  margin-bottom: 1rem;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.reorganization-folder-row {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+}
+
+.reorganization-folder-row:last-child {
+  border-bottom: 0;
+}
+
+.reorganization-folder,
+.reorganization-folder-remove,
+.reorganization-text-button,
+.reorganization-directory {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.reorganization-folder {
+  flex: 1;
+  min-width: 0;
+  padding: 0.62rem 0.65rem;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reorganization-folder--selected {
+  background: var(--surface-muted);
+  font-weight: 700;
+}
+
+.reorganization-folder-remove {
+  width: 2.4rem;
+  color: var(--muted);
+  font-size: 1.2rem;
+}
+
+.reorganization-folder-remove:hover,
+.reorganization-text-button:hover,
+.reorganization-directory:hover {
+  background: var(--surface-muted);
+}
+
+.reorganization-add-folder {
+  margin-bottom: 0.7rem;
+}
+
+.reorganization-tree > .secondary-button {
+  width: 100%;
+  margin-bottom: 0.5rem;
+}
+
+.reorganization-selected-folder {
+  margin: 0.5rem 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.reorganization-text-button {
+  width: 100%;
+  padding: 0.55rem;
+  color: var(--muted);
+  text-align: left;
+  font-size: 0.8rem;
+}
+
+.reorganization-filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+}
+
+.reorganization-review-toolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.reorganization-checkbox-label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  color: var(--text);
+  font-size: 0.83rem;
+}
+
+.reorganization-checkbox-label input,
+.reorganization-photo-select input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.reorganization-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 0.7rem;
+}
+
+.reorganization-photo-card {
+  display: grid;
+  grid-template-columns: minmax(6rem, 0.8fr) minmax(0, 1.2fr);
+  min-width: 0;
+  min-height: 10rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.reorganization-photo-preview {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.reorganization-photo-preview img {
+  width: 100%;
+  height: 100%;
+  max-height: 13rem;
+  object-fit: contain;
+}
+
+.reorganization-media-type {
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.reorganization-photo-select {
+  position: absolute;
+  z-index: 1;
+  margin: 0.55rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.reorganization-photo-card {
+  position: relative;
+}
+
+.reorganization-photo-details {
+  min-width: 0;
+  padding: 0.7rem;
+}
+
+.reorganization-photo-details h3 {
+  margin-bottom: 0.55rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reorganization-photo-details p {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr);
+  gap: 0.4rem;
+  margin-bottom: 0.28rem;
+  color: var(--text);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+.reorganization-photo-details p span {
+  color: var(--muted);
+}
+
+.reorganization-assignment {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.55rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.reorganization-assignment select {
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.reorganization-pagination {
+  justify-content: center;
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.reorganization-copy {
+  margin-top: 1.25rem;
+}
+
+.reorganization-copy h2 {
+  margin-bottom: 0.35rem;
+}
+
+.reorganization-copy p {
+  margin-bottom: 0;
+  font-size: 0.83rem;
+}
+
+.reorganization-job {
+  margin-top: 1rem;
+}
+
+.reorganization-job progress {
+  width: 100%;
+  height: 0.8rem;
+  accent-color: var(--accent);
+}
+
+.reorganization-copy-errors {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.8rem;
+}
+
+.reorganization-copy-errors p {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.7fr) minmax(0, 1fr);
+  gap: 0.8rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.reorganization-error {
+  border-left: 3px solid var(--danger);
+  padding: 0.6rem 0.8rem;
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.reorganization-empty {
+  padding: 1rem 0;
+}
+
+.reorganization-modal-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+  background: rgb(18 21 21 / 70%);
+}
+
+.reorganization-modal {
+  width: min(46rem, 94vw);
+  max-height: min(80vh, 52rem);
+  overflow: auto;
+  border: 1px solid var(--border-strong);
+  padding: 1.4rem;
+  background: var(--surface);
+}
+
+.reorganization-modal h2 {
+  margin-bottom: 0.8rem;
+}
+
+.reorganization-modal p {
+  line-height: 1.55;
+}
+
+.reorganization-warning {
+  width: min(38rem, 94vw);
+}
+
+.reorganization-modal-actions {
+  justify-content: flex-end;
+  margin-top: 1.2rem;
+}
+
+.reorganization-path {
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+}
+
+.reorganization-picker-actions {
+  justify-content: flex-start;
+  margin-bottom: 0.8rem;
+}
+
+.reorganization-directory-list {
+  max-height: 38vh;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.reorganization-directory-list li {
+  border-bottom: 1px solid var(--border);
+}
+
+.reorganization-directory {
+  width: 100%;
+  padding: 0.7rem;
+  text-align: left;
+}
+
+@media (max-width: 1050px) {
+  .reorganization-target-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .reorganization-target-preview {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 780px) {
+  .reorganization-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .reorganization-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .reorganization-target-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .reorganization-target-preview {
+    grid-column: 1;
+  }
+}

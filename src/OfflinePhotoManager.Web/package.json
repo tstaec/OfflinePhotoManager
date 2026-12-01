@@ -1,5 +1,5 @@
 {
-  "name": "photo-manager-web",
+  "name": "offline-photo-manager-web",
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",

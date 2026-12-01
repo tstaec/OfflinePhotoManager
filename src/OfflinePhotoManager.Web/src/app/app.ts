@@ -29,6 +29,7 @@ import {
   ScanJob,
   SimilarFaces,
 } from './library-api.service';
+import { ReorganizationComponent } from './reorganization.component';
 
 const browserDisplayableExtensions = new Set([
   '.jpg',
@@ -45,7 +46,7 @@ type PhotoPreview = Pick<
 >;
 
 @Component({
-  imports: [DatePipe],
+  imports: [DatePipe, ReorganizationComponent],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',
@@ -61,6 +62,7 @@ export class App implements OnInit {
   protected readonly fromDateFilter = signal('');
   protected readonly toDateFilter = signal('');
   protected readonly personFilterId = signal('');
+  protected readonly mediaTypeFilter = signal<'' | 'image' | 'video'>('');
   protected readonly appliedDateFilter = signal<PhotoDateFilter>({});
   protected readonly dateFilterError = signal<string | null>(null);
   protected readonly viewingMarkedForDeletion = signal(false);
@@ -118,8 +120,12 @@ export class App implements OnInit {
   protected readonly isPeopleDataRemovalOpen = signal(false);
   protected readonly peopleDataRemovalConsent = signal(false);
   protected readonly isClearingPeopleData = signal(false);
+  protected readonly autoWriteXmp = signal(
+    localStorage.getItem('autoWriteXmp') === 'true',
+  );
   protected readonly xmpExportPhotoId = signal<string | null>(null);
   protected readonly xmpExportMessage = signal<string | null>(null);
+  protected readonly showingReorganization = signal(false);
 
   ngOnInit(): void {
     this.loadPage();
@@ -175,6 +181,14 @@ export class App implements OnInit {
       });
   }
 
+  protected openReorganization(): void {
+    this.showingReorganization.set(true);
+  }
+
+  protected closeReorganization(): void {
+    this.showingReorganization.set(false);
+  }
+
   protected loadPage(page = this.currentPage()): void {
     this.isLoading.set(true);
     this.error.set(null);
@@ -226,6 +240,12 @@ export class App implements OnInit {
     if (field === 'toDate') this.toDateFilter.set(value);
   }
 
+  protected updateMediaTypeFilter(event: Event): void {
+    this.mediaTypeFilter.set(
+      (event.target as HTMLSelectElement).value as '' | 'image' | 'video',
+    );
+  }
+
   protected updatePersonFilter(event: Event): void {
     this.personFilterId.set((event.target as HTMLSelectElement).value);
   }
@@ -251,6 +271,7 @@ export class App implements OnInit {
       ...(fromDate ? { fromDate } : {}),
       ...(toDate ? { toDate } : {}),
       ...(this.personFilterId() ? { personId: this.personFilterId() } : {}),
+      ...(this.mediaTypeFilter() ? { mediaType: this.mediaTypeFilter() as 'image' | 'video' } : {}),
     });
     this.loadPage(1);
   }
@@ -260,6 +281,7 @@ export class App implements OnInit {
     this.fromDateFilter.set('');
     this.toDateFilter.set('');
     this.personFilterId.set('');
+    this.mediaTypeFilter.set('');
     this.appliedDateFilter.set({});
     this.dateFilterError.set(null);
     this.loadPage(1);
@@ -780,14 +802,19 @@ export class App implements OnInit {
   }
 
   protected assignFace(faceId: string): void {
-    this.saveFaceAssignment(faceId, false);
+    const photoId = this.peopleFaces()?.items.find((face) => face.id === faceId)?.photo.id;
+    this.saveFaceAssignment(faceId, photoId ?? null, false);
   }
 
   protected assignSimilarFace(face: PeopleFace): void {
-    this.saveFaceAssignment(face.id, true);
+    this.saveFaceAssignment(face.id, face.photo.id, true);
   }
 
-  private saveFaceAssignment(faceId: string, removeFromSimilarFaces: boolean): void {
+  private saveFaceAssignment(
+    faceId: string,
+    photoId: string | null,
+    removeFromSimilarFaces: boolean,
+  ): void {
     const personId = this.selectedPersonId();
     if (!personId) return;
 
@@ -807,6 +834,7 @@ export class App implements OnInit {
           }
           this.assigningFaceId.set(null);
           this.loadPeople();
+          if (this.autoWriteXmp() && photoId) this.exportPeopleToXmp(photoId);
         },
         error: () => {
           this.peopleError.set('Could not assign this photo to the selected person.');
@@ -906,7 +934,13 @@ export class App implements OnInit {
       });
   }
 
-  protected exportPeopleToXmp(photoId: string): void {
+  protected updateAutoWriteXmp(event: Event): void {
+    const enabled = (event.target as HTMLInputElement).checked;
+    this.autoWriteXmp.set(enabled);
+    localStorage.setItem('autoWriteXmp', String(enabled));
+  }
+
+  private exportPeopleToXmp(photoId: string): void {
     this.xmpExportPhotoId.set(photoId);
     this.xmpExportMessage.set(null);
     this.peopleError.set(null);

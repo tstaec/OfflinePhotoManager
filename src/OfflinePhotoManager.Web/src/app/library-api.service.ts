@@ -61,11 +61,59 @@ export interface PhotoPage {
   totalCount: number;
 }
 
+export interface ReorganizationPhoto extends Photo {
+  destinationFolder: string | null;
+}
+
+export interface ReorganizationPhotoPage {
+  items: ReorganizationPhoto[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
+export interface ReorganizationCopyJob {
+  id: string;
+  status: string;
+  targetRoot: string;
+  createdUtc: string;
+  startedUtc: string | null;
+  completedUtc: string | null;
+  totalCount: number;
+  processedCount: number;
+  copiedCount: number;
+  failedCount: number;
+  errorMessage: string | null;
+}
+
+export interface ReorganizationPlan {
+  id: string | null;
+  targetRoot: string | null;
+  folderPaths: string[];
+  assignedCount: number;
+  totalCount: number;
+  latestCopyJob: ReorganizationCopyJob | null;
+}
+
+export interface ReorganizationCopyError {
+  sourceRelativePath: string;
+  destinationRelativePath: string;
+  errorMessage: string;
+}
+
+export interface ReorganizationCopyErrorPage {
+  items: ReorganizationCopyError[];
+  page: number;
+  pageSize: number;
+  totalCount: number;
+}
+
 export interface PhotoDateFilter {
   date?: string;
   fromDate?: string;
   toDate?: string;
   personId?: string;
+  mediaType?: 'image' | 'video';
 }
 
 export interface PeopleAnalysisJob {
@@ -375,6 +423,83 @@ export class LibraryApi {
     return this.http.post<Person>('/api/library/people', { name });
   }
 
+  getReorganizationPlan(): Observable<ReorganizationPlan> {
+    return this.http.get<ReorganizationPlan>('/api/library/reorganization/plan');
+  }
+
+  saveReorganizationPlan(
+    targetRoot: string,
+    folderPaths: string[],
+  ): Observable<Pick<ReorganizationPlan, 'id' | 'targetRoot' | 'folderPaths'>> {
+    return this.http.put<Pick<ReorganizationPlan, 'id' | 'targetRoot' | 'folderPaths'>>(
+      '/api/library/reorganization/plan',
+      { targetRoot, folderPaths },
+    );
+  }
+
+  getReorganizationPhotos(
+    page: number,
+    pageSize: number,
+    unassignedOnly: boolean,
+    mediaFilter: PhotoDateFilter = {},
+  ): Observable<ReorganizationPhotoPage> {
+    let params = this.photoPageParams(page, pageSize, mediaFilter);
+    if (unassignedOnly) params = params.set('filter', 'unassigned');
+    return this.http.get<ReorganizationPhotoPage>(
+      '/api/library/reorganization/photos',
+      { params },
+    );
+  }
+
+  saveReorganizationAssignments(
+    mediaItemIds: string[],
+    folderPath: string | null,
+  ): Observable<void> {
+    return this.http.put<void>(
+      '/api/library/reorganization/assignments',
+      { mediaItemIds, folderPath },
+    );
+  }
+
+  startReorganizationCopy(): Observable<ReorganizationCopyJob> {
+    return this.http.post<ReorganizationCopyJob>(
+      '/api/library/reorganization/copy',
+      { confirmed: true },
+    );
+  }
+
+  getReorganizationCopyJob(id: string): Observable<ReorganizationCopyJob> {
+    return this.http.get<ReorganizationCopyJob>(
+      `/api/library/reorganization/copy/${id}`,
+    );
+  }
+
+  getReorganizationCopyErrors(
+    id: string,
+    page: number,
+    pageSize: number,
+  ): Observable<ReorganizationCopyErrorPage> {
+    const params = new HttpParams().set('page', page).set('pageSize', pageSize);
+    return this.http.get<ReorganizationCopyErrorPage>(
+      `/api/library/reorganization/copy/${id}/errors`,
+      { params },
+    );
+  }
+
+  cancelReorganizationCopy(id: string): Observable<ReorganizationCopyJob> {
+    return this.http.post<ReorganizationCopyJob>(
+      `/api/library/reorganization/copy/${id}/cancel`,
+      {},
+    );
+  }
+
+  resumeReorganizationCopy(id: string): Observable<ReorganizationCopyJob> {
+    return this.http.post<ReorganizationCopyJob>(
+      `/api/library/reorganization/copy/${id}/resume`,
+      {},
+    );
+  }
+
   findSimilarFaces(
     faceId: string,
     personId: string | null,
@@ -424,6 +549,7 @@ export class LibraryApi {
     if (dateFilter.fromDate) params = params.set('fromDate', dateFilter.fromDate);
     if (dateFilter.toDate) params = params.set('toDate', dateFilter.toDate);
     if (dateFilter.personId) params = params.set('personId', dateFilter.personId);
+    if (dateFilter.mediaType) params = params.set('mediaType', dateFilter.mediaType);
     return params;
   }
 }

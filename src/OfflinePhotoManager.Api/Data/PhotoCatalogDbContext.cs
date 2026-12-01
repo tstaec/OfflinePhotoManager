@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 
-namespace PhotoManager.Api.Data;
+namespace OfflinePhotoManager.Api.Data;
 
 public sealed class PhotoCatalogDbContext : DbContext
 {
@@ -19,6 +19,14 @@ public sealed class PhotoCatalogDbContext : DbContext
     public DbSet<Person> People => Set<Person>();
     public DbSet<DetectedFace> DetectedFaces => Set<DetectedFace>();
     public DbSet<PhotoPerson> PhotoPeople => Set<PhotoPerson>();
+    public DbSet<ReorganizationPlan> ReorganizationPlans => Set<ReorganizationPlan>();
+    public DbSet<ReorganizationFolder> ReorganizationFolders => Set<ReorganizationFolder>();
+    public DbSet<ReorganizationAssignment> ReorganizationAssignments =>
+        Set<ReorganizationAssignment>();
+    public DbSet<ReorganizationCopyJob> ReorganizationCopyJobs =>
+        Set<ReorganizationCopyJob>();
+    public DbSet<ReorganizationCopyJobItem> ReorganizationCopyJobItems =>
+        Set<ReorganizationCopyJobItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -73,5 +81,20 @@ public sealed class PhotoCatalogDbContext : DbContext
             .WithMany()
             .HasForeignKey(photoPerson => photoPerson.PersonId)
             .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ReorganizationPlan>()
+            .HasIndex(plan => plan.LibraryRoot)
+            .IsUnique();
+        modelBuilder.Entity<ReorganizationFolder>()
+            .HasKey(folder => new { folder.PlanId, folder.RelativePath });
+        modelBuilder.Entity<ReorganizationAssignment>()
+            .HasKey(assignment => new { assignment.PlanId, assignment.MediaItemId });
+        modelBuilder.Entity<ReorganizationAssignment>()
+            .HasIndex(assignment => new { assignment.PlanId, assignment.FolderPath });
+        modelBuilder.Entity<ReorganizationCopyJob>()
+            .HasIndex(job => new { job.PlanId, job.CreatedUtc });
+        modelBuilder.Entity<ReorganizationCopyJobItem>()
+            .HasKey(item => new { item.JobId, item.MediaItemId });
+        modelBuilder.Entity<ReorganizationCopyJobItem>()
+            .HasIndex(item => new { item.JobId, item.Status });
     }
 }

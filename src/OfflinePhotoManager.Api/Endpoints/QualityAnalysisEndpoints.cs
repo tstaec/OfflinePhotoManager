@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
-using PhotoManager.Api.Services;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Services;
 
-namespace PhotoManager.Api.Endpoints;
+namespace OfflinePhotoManager.Api.Endpoints;
 
 public static class QualityAnalysisEndpoints
 {
@@ -36,10 +36,16 @@ public static class QualityAnalysisEndpoints
             var peopleAnalysisActive = await db.PeopleAnalysisJobs.AnyAsync(
                 job => job.Status == "Queued" || job.Status == "Running",
                 cancellationToken);
-            if (scanActive || duplicateAnalysisActive || qualityAnalysisActive || peopleAnalysisActive)
+            var reorganizationActive = await db.ReorganizationCopyJobs.AnyAsync(
+                job => job.Status == "Queued" ||
+                       job.Status == "Running" ||
+                       job.Status == "Cancelling",
+                cancellationToken);
+            if (scanActive || duplicateAnalysisActive || qualityAnalysisActive ||
+                peopleAnalysisActive || reorganizationActive)
             {
                 return Results.Conflict(new ErrorResponse(
-                    "A library scan or analysis is already running."));
+                    "A library scan, analysis, or reorganization copy is already running."));
             }
 
             var hasIndexedImages = await db.MediaItems.AnyAsync(

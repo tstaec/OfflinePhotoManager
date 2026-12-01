@@ -6,7 +6,7 @@ using ImageMagick;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class PhotoQualityTests
@@ -14,7 +14,7 @@ public sealed class PhotoQualityTests
     [Fact]
     public async Task QualityCheckFindsBlurredBlackAndWhitePhotosWithoutChangingOriginals()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-quality-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-quality-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var blurredPath = Path.Combine(libraryRoot.FullName, "blurred.jpg");

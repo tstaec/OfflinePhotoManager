@@ -1,24 +1,44 @@
-# Photo Manager
+# Offline Photo Manager
 
-A Linux-compatible photo manager with an ASP.NET Core API and Angular frontend.
+<img src="src/OfflinePhotoManager.Web/public/icon.svg" alt="Offline Photo Manager icon" width="64" align="right">
 
-## Requirements
+A local, offline photo manager for Linux for reviewing and organizing large
+photo libraries. An ASP.NET Core API (.NET 10) serves an Angular UI and a SQLite
+catalog; nothing is uploaded anywhere and originals are never modified.
+
+## Setup
+
+Requirements:
 
 - .NET 10 SDK
-- Node.js 24 and npm
+- Node.js 24 (see `.nvmrc`) and npm
+
+```sh
+git clone <repository-url> OfflinePhotoManager
+cd OfflinePhotoManager
+dotnet restore OfflinePhotoManager.sln
+(cd src/OfflinePhotoManager.Web && npm install)
+```
+
+Optionally verify the setup:
+
+```sh
+dotnet test OfflinePhotoManager.sln
+(cd src/OfflinePhotoManager.Web && npm test -- --watch=false)
+```
 
 ## Run locally
 
 Start the API in one terminal. It listens on loopback:
 
 ```sh
-dotnet run --project src/PhotoManager.Api --urls http://127.0.0.1:5000
+dotnet run --project src/OfflinePhotoManager.Api --urls http://127.0.0.1:5000
 ```
 
 In another terminal, install frontend dependencies and start Angular:
 
 ```sh
-cd src/PhotoManager.Web
+cd src/OfflinePhotoManager.Web
 npm install
 npm start
 ```
@@ -36,18 +56,21 @@ changing either metadata value. The Angular app can be built with `npm run build
 
 ## Data and original files
 
+- Catalogs created before the rename live in `~/.local/share/photo-manager`;
+  that directory is still used if the new one does not exist.
 - Original photos and videos remain in the configured folder. Indexing opens
   source files for reading; it does not move, rename, rewrite, or delete them.
 - By default, the SQLite catalog and generated JPEG previews are stored under
-  `$XDG_DATA_HOME/photo-manager` or `~/.local/share/photo-manager`. The data
+  `$XDG_DATA_HOME/offline-photo-manager` or `~/.local/share/offline-photo-manager`. The data
   directory is restricted to the current Linux user. The selected library path
   is stored separately in `selected-library.txt`. The database stores relative
   media paths, file size and modification time, EXIF capture date when
   available, image dimensions, image SHA-256, optional visual signatures,
   duplicate-analysis jobs and review decisions, photo-quality check jobs and
   findings, optional face locations and embeddings, person names and photo
-  assignments, and processing errors. Previews are stored separately under
-  `thumbnails/`; optional face-analysis models are stored under `people-models/`.
+  assignments, reorganization plans and assignments, copy-job progress, and
+  processing errors. Previews are stored separately under `thumbnails/`;
+  optional face-analysis models are stored under `people-models/`.
 - The app displays the exact selected folder and data location in a
   confirmation dialog before starting a scan. Do not start a scan against a
   personal library until you have reviewed that path and behavior.
@@ -61,6 +84,36 @@ changing either metadata value. The Angular app can be built with `npm run build
   from version control. Automated tests use generated files in temporary
   directories. Never modify, move, or upload `TestData/` originals.
 
+## Reorganizing a library
+
+The **Reorganize** workspace reviews indexed photos and videos in pages, showing
+their current directory and available metadata. Create a destination tree and
+assign each item to a folder; copying is unavailable while any indexed item is
+unassigned. The draft tree and assignments are stored in the local catalog
+database, not in the original files.
+
+Choose a new destination folder under an existing parent directory. The API
+rejects targets inside or above the selected library, targets overlapping app
+data, unsafe paths, symbolic links, and destination folders that already exist.
+The output tree is not created until **Copy to new structure** is confirmed in
+the warning dialog. The job copies source bytes unchanged and sets each copy's
+modification time to the original's; originals remain in place and are never
+renamed, rewritten, overwritten, or deleted. Existing XMP sidecars next to an
+original (`photo.xmp` or `photo.jpg.xmp`) are copied alongside it. Duplicate
+filenames within a destination folder get numbered suffixes.
+
+Before a job starts (and again when it resumes), the API checks that the
+destination volume has enough free space for the files plus a small margin, and
+that no file or folder name exceeds 255 bytes or full path 4096 bytes. Failed
+checks are reported instead of starting the copy. Sidecar sizes are not
+included in the space estimate beyond that margin.
+
+Copying runs in a background job with progress and per-file errors. Cancelling
+or restarting the app leaves completed destination files in place; the job can
+be resumed to continue or retry failed files. Review the selected library and
+destination carefully before confirming: the copy can take a long time and
+needs enough additional disk space for the new structure.
+
 ## Optional people detection
 
 People detection is disabled until you explicitly opt in from the app. It
@@ -71,8 +124,10 @@ the local catalog; names are only added by you, and similar-face suggestions
 never assign a name automatically. You can remove face data, names, and photo
 assignments from the catalog at any time.
 
-Writing person information to image metadata is a separate, per-photo action.
-It writes assigned names to an `.xmp` sidecar, preserving unrelated XMP data;
+Writing person information to image metadata is off by default. Enable the
+checkbox in the People section to write the assigned names to an `.xmp`
+sidecar next to the original every time a face is assigned (the setting is
+remembered in the browser), preserving unrelated XMP data;
 the original image is never rewritten. Removing local people data does not
 remove or change existing XMP sidecars. Face analysis currently uses the
 OpenCvSharp Ubuntu 24.04 x64 native runtime package. Other Linux distributions
@@ -86,6 +141,10 @@ The current milestone provides read-only media indexing, metadata storage,
 separate thumbnails, cancellable background scan jobs with incremental rescans,
 paginated browsing, and optional locally processed people detection with
 user-assigned names, person filtering, and explicit XMP-sidecar export.
+The Reorganize workspace supports a manually defined destination tree,
+persistent photo/video assignments, and an explicitly confirmed byte-for-byte
+copy of active indexed media to a new, non-overlapping destination. Items
+marked for deletion are excluded; originals are preserved.
 The photo list supports an exact calendar date or an inclusive date range, using
 the capture date when available and the file date otherwise.
 Clicking a preview opens an enlarged view, and its path links to the original
@@ -117,5 +176,9 @@ folder and real libraries have not been analyzed. Face analysis and full-library
 duplicate analysis require separate explicit confirmation in the app.
 Albums/ratings and release/deployment are not implemented or approved.
 
-Run backend integration tests with `dotnet test PhotoManager.sln`; run frontend
-tests from `src/PhotoManager.Web` with `npm test -- --watch=false`.
+Run backend integration tests with `dotnet test OfflinePhotoManager.sln`; run frontend
+tests from `src/OfflinePhotoManager.Web` with `npm test -- --watch=false`.
+
+## License
+
+Released under the [MIT License](LICENSE).

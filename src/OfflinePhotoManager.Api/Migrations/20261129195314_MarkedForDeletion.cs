@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace PhotoManager.Api.Migrations
+namespace OfflinePhotoManager.Api.Migrations
 {
     /// <inheritdoc />
     public partial class MarkedForDeletion : Migration

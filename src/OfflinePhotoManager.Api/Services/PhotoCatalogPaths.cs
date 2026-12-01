@@ -1,4 +1,4 @@
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class PhotoCatalogPaths
 {
@@ -13,7 +13,14 @@ public sealed class PhotoCatalogPaths
                 ".local",
                 "share");
 
-        Root = Path.Combine(dataHome, "photo-manager");
+        Root = Path.Combine(dataHome, "offline-photo-manager");
+        var legacyRoot = Path.Combine(dataHome, "photo-manager");
+        // Keep using an existing catalog created before the application was renamed.
+        if (!Directory.Exists(Root) && Directory.Exists(legacyRoot))
+        {
+            Root = legacyRoot;
+        }
+
         Thumbnails = Path.Combine(Root, "thumbnails");
         PeopleModels = Path.Combine(Root, "people-models");
         Database = Path.Combine(Root, "catalog.db");

@@ -1,10 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
-using PhotoManager.Api.Services;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Services;
 using System.Xml;
 
-namespace PhotoManager.Api.Endpoints;
+namespace OfflinePhotoManager.Api.Endpoints;
 
 public static class PeopleEndpoints
 {
@@ -36,7 +36,7 @@ public static class PeopleEndpoints
             if (await HasActiveJobAsync(db, cancellationToken))
             {
                 return Results.Conflict(new ErrorResponse(
-                    "A library scan or analysis is already running."));
+                    "A library scan, analysis, or reorganization copy is already running."));
             }
 
             var hasIndexedImages = await db.MediaItems.AnyAsync(
@@ -670,6 +670,11 @@ public static class PeopleEndpoints
             cancellationToken) ||
         await db.PeopleAnalysisJobs.AnyAsync(
             job => job.Status == "Queued" || job.Status == "Running",
+            cancellationToken) ||
+        await db.ReorganizationCopyJobs.AnyAsync(
+            job => job.Status == "Queued" ||
+                   job.Status == "Running" ||
+                   job.Status == "Cancelling",
             cancellationToken);
 
     private static Task<PeopleAnalysisJob?> GetLatestCompletedJobAsync(

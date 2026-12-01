@@ -1,9 +1,9 @@
 using ImageMagick;
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
-using PhotoManager.Api.Endpoints;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Endpoints;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class PhotoQualityWorker(
     IServiceScopeFactory scopeFactory,

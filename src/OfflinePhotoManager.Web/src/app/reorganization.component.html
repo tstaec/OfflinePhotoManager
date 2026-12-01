@@ -1,0 +1,505 @@
+<section class="reorganization-workspace" aria-labelledby="reorganization-title">
+  <div class="reorganization-heading">
+    <div>
+      <p class="eyebrow">Plan first · originals stay untouched</p>
+      <h1 id="reorganization-title">Reorganize library</h1>
+      <p class="subtitle">
+        Review available indexed photos and videos, assign a destination, then copy only after confirmation.
+      </p>
+      <p class="reorganization-safety">
+        Items marked for deletion are excluded and remain untouched in the library.
+      </p>
+    </div>
+    <button class="secondary-button" type="button" (click)="close.emit()">
+      Back to library
+    </button>
+  </div>
+
+  @if (planError()) {
+    <p class="reorganization-error" role="alert">{{ planError() }}</p>
+  }
+  @if (copyError()) {
+    <p class="reorganization-error" role="alert">{{ copyError() }}</p>
+  }
+
+  <section class="reorganization-destination" aria-labelledby="destination-title">
+    <div class="reorganization-section-heading">
+      <div>
+        <p class="eyebrow">Step 1</p>
+        <h2 id="destination-title">Destination</h2>
+      </div>
+      <span class="reorganization-safety">Must be outside the library</span>
+    </div>
+    <div class="reorganization-target-fields">
+      <label>
+        Existing parent folder
+        <div class="reorganization-target-input">
+          <input
+            type="text"
+            [value]="targetParentPath()"
+            (input)="setTargetParentPath($event)"
+            aria-label="Destination parent folder"
+            placeholder="/home/user/Pictures"
+          />
+          <button class="secondary-button" type="button" (click)="openTargetPicker()">
+            Browse
+          </button>
+        </div>
+      </label>
+      <label>
+        New destination folder
+        <input
+          type="text"
+          [value]="targetFolderName()"
+          (input)="setTargetFolderName($event)"
+          aria-label="New destination folder"
+          placeholder="Organized library"
+        />
+      </label>
+      <p class="reorganization-target-preview">
+        New target: <strong>{{ targetRoot() || 'Choose a parent and folder name' }}</strong>
+      </p>
+      <button
+        class="primary-button"
+        type="button"
+        [disabled]="isSavingPlan() || !targetRoot()"
+        (click)="savePlan()"
+      >
+        {{ isSavingPlan() ? 'Saving…' : 'Save destination' }}
+      </button>
+    </div>
+  </section>
+
+  <div class="reorganization-layout">
+    <aside class="reorganization-tree" aria-labelledby="folder-tree-title">
+      <div class="reorganization-section-heading">
+        <div>
+          <p class="eyebrow">Step 2</p>
+          <h2 id="folder-tree-title">Target folders</h2>
+        </div>
+        <span>{{ folderPaths().length }}</span>
+      </div>
+
+      @if (folderPaths().length === 0) {
+        <p class="reorganization-empty">
+          Add the folders you want in the finished structure.
+        </p>
+      } @else {
+        <div class="reorganization-folder-list" role="tree" aria-label="Destination folder tree">
+          @for (folderPath of folderPaths(); track folderPath) {
+            <div class="reorganization-folder-row">
+              <button
+                class="reorganization-folder"
+                type="button"
+                role="treeitem"
+                [attr.aria-selected]="selectedFolderPath() === folderPath"
+                [class.reorganization-folder--selected]="selectedFolderPath() === folderPath"
+                [style.padding-left.rem]="0.65 + folderDepth(folderPath) * 1.1"
+                (click)="selectedFolderPath.set(folderPath)"
+                [title]="folderPath"
+              >
+                <span aria-hidden="true">▸</span>
+                {{ folderLabel(folderPath) }}
+              </button>
+              <button
+                class="reorganization-folder-remove"
+                type="button"
+                [attr.aria-label]="'Remove folder branch ' + folderPath"
+                [title]="'Remove folder branch ' + folderPath"
+                [disabled]="isSavingPlan() || isSavingAssignments()"
+                (click)="removeFolderBranch(folderPath)"
+              >
+                ×
+              </button>
+            </div>
+          }
+        </div>
+      }
+
+      <label class="reorganization-add-folder">
+        New folder name
+        <input
+          type="text"
+          [value]="newFolderName()"
+          (input)="setNewFolderName($event)"
+          placeholder="e.g. 2025"
+          aria-label="New folder name"
+        />
+      </label>
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="isSavingPlan() || !targetRoot()"
+        (click)="addFolder()"
+      >
+        {{ selectedFolderPath() ? 'Add inside selected folder' : 'Add top-level folder' }}
+      </button>
+      @if (selectedFolderPath()) {
+        <p class="reorganization-selected-folder">
+          Assign selected items to <strong>{{ selectedFolderPath() }}</strong>
+        </p>
+      }
+      <button
+        class="secondary-button"
+        type="button"
+        [disabled]="!selectedFolderPath() || selectedMediaItemIds().length === 0 || isSavingAssignments()"
+        (click)="assignSelected()"
+      >
+        Assign {{ selectedMediaItemIds().length }} selected
+      </button>
+      <button
+        class="reorganization-text-button"
+        type="button"
+        [disabled]="selectedMediaItemIds().length === 0 || isSavingAssignments()"
+        (click)="clearSelectedAssignments()"
+      >
+        Clear assignments for selected
+      </button>
+    </aside>
+
+    <section class="reorganization-review" aria-labelledby="photo-review-title">
+      <div class="reorganization-section-heading">
+        <div>
+          <p class="eyebrow">Step 3</p>
+          <h2 id="photo-review-title">Review and assign</h2>
+        </div>
+        @if (plan(); as currentPlan) {
+          <p class="reorganization-counts">
+            {{ currentPlan.assignedCount }} assigned · {{ unassignedCount }} unassigned ·
+            {{ currentPlan.totalCount }} total
+          </p>
+        }
+      </div>
+
+      <form
+        class="reorganization-filter-form"
+        aria-label="Filter media by date, person and type"
+        (submit)="applyFilter($event)"
+      >
+        <label>
+          On date
+          <input
+            type="date"
+            [value]="exactDateFilter()"
+            (input)="updateDateFilter('date', $event)"
+          />
+        </label>
+        <label>
+          From
+          <input
+            type="date"
+            [value]="fromDateFilter()"
+            (input)="updateDateFilter('fromDate', $event)"
+          />
+        </label>
+        <label>
+          Through
+          <input
+            type="date"
+            [value]="toDateFilter()"
+            (input)="updateDateFilter('toDate', $event)"
+          />
+        </label>
+        @if (people().length) {
+          <label>
+            Person
+            <select [value]="personFilterId()" (change)="updatePersonFilter($event)">
+              <option value="">All people</option>
+              @for (person of people(); track person.id) {
+                <option [value]="person.id">{{ person.name }}</option>
+              }
+            </select>
+          </label>
+        }
+        <label>
+          Type
+          <select [value]="mediaTypeFilter()" (change)="updateMediaTypeFilter($event)">
+            <option value="">All media</option>
+            <option value="image">Photos</option>
+            <option value="video">Videos</option>
+          </select>
+        </label>
+        <button class="secondary-button" type="submit">Apply</button>
+        <button class="secondary-button" type="button" (click)="clearFilter()">Clear</button>
+      </form>
+      @if (filterError()) {
+        <p class="reorganization-error" role="alert">{{ filterError() }}</p>
+      }
+
+      <div class="reorganization-review-toolbar">
+        <label class="reorganization-checkbox-label">
+          <input
+            type="checkbox"
+            [checked]="unassignedOnly()"
+            (change)="setUnassignedOnly($event)"
+          />
+          Show unassigned only
+        </label>
+        <label class="reorganization-checkbox-label">
+          <input
+            type="checkbox"
+            [checked]="isCurrentPageSelected()"
+            (change)="updatePageSelection($event)"
+          />
+          Select page
+        </label>
+      </div>
+
+      @if (isLoadingPlan() || isLoadingPhotos()) {
+        <p class="reorganization-empty" role="status">Loading library items…</p>
+      } @else if (photosError()) {
+        <p class="reorganization-error" role="alert">{{ photosError() }}</p>
+      } @else if (photos()?.items?.length) {
+        <div class="reorganization-photo-grid">
+          @for (photo of photos()?.items ?? []; track photo.id) {
+            <article class="reorganization-photo-card">
+              <label class="reorganization-photo-select">
+                <input
+                  type="checkbox"
+                  [checked]="isSelected(photo.id)"
+                  [attr.aria-label]="'Select ' + photo.fileName"
+                  (change)="updatePhotoSelection(photo.id, $event)"
+                />
+              </label>
+              <div class="reorganization-photo-preview">
+                @if (photo.thumbnailUrl) {
+                  <img [src]="photo.thumbnailUrl" [alt]="photo.fileName" loading="lazy" />
+                } @else {
+                  <span class="reorganization-media-type">
+                    {{ photo.mediaType === 'video' ? 'VIDEO' : 'NO PREVIEW' }}
+                  </span>
+                }
+              </div>
+              <div class="reorganization-photo-details">
+                <h3 [title]="photo.fileName">{{ photo.fileName }}</h3>
+                <p><span>Current folder</span>{{ sourceDirectory(photo) }}</p>
+                <p><span>Size</span>{{ fileSizeLabel(photo.fileSize) }}</p>
+                <p>
+                  <span>Dimensions</span>
+                  {{ photo.width && photo.height ? photo.width + ' × ' + photo.height : '—' }}
+                </p>
+                <p>
+                  <span>Date taken</span>
+                  {{ photo.dateTakenUtc ? (photo.dateTakenUtc | date: 'mediumDate') : '—' }}
+                </p>
+                <label class="reorganization-assignment">
+                  Destination
+                  <select
+                    [value]="photo.destinationFolder ?? ''"
+                    [disabled]="isSavingAssignments() || folderPaths().length === 0"
+                    [attr.aria-label]="'Destination for ' + photo.fileName"
+                    (change)="updatePhotoAssignment(photo, $event)"
+                  >
+                    <option value="">Unassigned</option>
+                    @for (folderPath of folderPaths(); track folderPath) {
+                      <option [value]="folderPath">{{ folderPath }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            </article>
+          }
+        </div>
+      } @else {
+        <p class="reorganization-empty">
+          {{ unassignedOnly() ? 'Every item is assigned.' : 'No indexed photos or videos are available.' }}
+        </p>
+      }
+
+      @if (photos()?.totalCount) {
+        <nav class="reorganization-pagination" aria-label="Reorganization photo pages">
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="currentPage() <= 1 || isLoadingPhotos()"
+            (click)="previousPage()"
+          >
+            Previous
+          </button>
+          <span>Page {{ currentPage() }} of {{ totalPages }}</span>
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="currentPage() >= totalPages || isLoadingPhotos()"
+            (click)="nextPage()"
+          >
+            Next
+          </button>
+        </nav>
+      }
+    </section>
+  </div>
+
+  <section class="reorganization-copy" aria-labelledby="copy-title">
+    <div>
+      <p class="eyebrow">Step 4 · explicit confirmation required</p>
+      <h2 id="copy-title">Create the new structure</h2>
+      <p>
+        Copies originals byte-for-byte. Existing library files are never moved, changed, or deleted.
+      </p>
+    </div>
+    <button
+      class="primary-button"
+      type="button"
+      [disabled]="!canStartCopy()"
+      (click)="requestCopyConfirmation()"
+    >
+      Copy to new structure
+    </button>
+  </section>
+
+  @if (copyJob(); as job) {
+    <section class="reorganization-job" aria-labelledby="copy-progress-title">
+      <div class="reorganization-section-heading">
+        <div>
+          <p class="eyebrow">Copy job</p>
+          <h2 id="copy-progress-title">{{ job.status }}</h2>
+        </div>
+        <span>{{ job.processedCount }} / {{ job.totalCount }} processed</span>
+      </div>
+      <progress
+        [value]="job.processedCount"
+        [max]="job.totalCount || 1"
+        aria-label="Copy progress"
+      ></progress>
+      <p>{{ job.copiedCount }} copied · {{ job.failedCount }} failed</p>
+      @if (job.errorMessage) {
+        <p class="reorganization-error" role="status">{{ job.errorMessage }}</p>
+      }
+      @if (isCopyActive()) {
+        <button class="secondary-button" type="button" (click)="cancelCopy()">
+          Cancel copying
+        </button>
+      } @else if (isTerminalErrorJob()) {
+        <button class="secondary-button" type="button" (click)="resumeCopy()">
+          Resume / retry failed files
+        </button>
+      }
+      @if (copyErrors().length) {
+        <div class="reorganization-copy-errors" aria-label="Files that could not be copied">
+          <h3>Files needing attention</h3>
+          @for (error of copyErrors(); track error.sourceRelativePath) {
+            <p>
+              <strong>{{ error.sourceRelativePath }}</strong>
+              <span>{{ error.errorMessage }}</span>
+            </p>
+          }
+          @if (totalCopyErrorPages > 1) {
+            <nav class="reorganization-pagination" aria-label="Copy error pages">
+              <button
+                class="secondary-button"
+                type="button"
+                [disabled]="copyErrorPage() <= 1"
+                (click)="previousCopyErrorPage()"
+              >
+                Previous
+              </button>
+              <span>Page {{ copyErrorPage() }} of {{ totalCopyErrorPages }}</span>
+              <button
+                class="secondary-button"
+                type="button"
+                [disabled]="copyErrorPage() >= totalCopyErrorPages"
+                (click)="nextCopyErrorPage()"
+              >
+                Next
+              </button>
+            </nav>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (targetPickerOpen()) {
+    <div class="reorganization-modal-backdrop">
+      <section
+        class="reorganization-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="target-picker-title"
+      >
+        <div class="reorganization-section-heading">
+          <div>
+            <p class="eyebrow">Directory names only</p>
+            <h2 id="target-picker-title">Choose a destination parent</h2>
+          </div>
+          <button class="secondary-button" type="button" (click)="closeTargetPicker()">Close</button>
+        </div>
+        <p class="reorganization-path">{{ targetBrowsePath() }}</p>
+        <div class="reorganization-picker-actions">
+          <button
+            class="secondary-button"
+            type="button"
+            [disabled]="!targetDirectoryListing()?.parentPath || isBrowsingTarget()"
+            (click)="goToParentTargetDirectory()"
+          >
+            Up one folder
+          </button>
+          <button
+            class="primary-button"
+            type="button"
+            [disabled]="isBrowsingTarget()"
+            (click)="chooseTargetParent()"
+          >
+            Use this parent folder
+          </button>
+        </div>
+        @if (isBrowsingTarget()) {
+          <p role="status">Loading folders…</p>
+        } @else {
+          <ul class="reorganization-directory-list">
+            @for (directory of targetDirectoryListing()?.directories ?? []; track directory.path) {
+              <li>
+                <button
+                  class="reorganization-directory"
+                  type="button"
+                  (click)="browseTargetDirectory(directory.path)"
+                >
+                  {{ directory.name }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  }
+
+  @if (isCopyConfirmationOpen()) {
+    <div class="reorganization-modal-backdrop">
+      <section
+        class="reorganization-modal reorganization-warning"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="copy-warning-title"
+      >
+        <p class="eyebrow">Final confirmation</p>
+        <h2 id="copy-warning-title">This will create many new files</h2>
+        <p>
+          Copying {{ plan()?.totalCount }} active photos and videos to
+          <strong>{{ targetRoot() }}</strong> may take a long time and use substantial additional disk space.
+          Originals in the library will remain untouched.
+        </p>
+        <p>Items marked for deletion are excluded from this copy.</p>
+        <p>Existing files are never overwritten. Duplicate names receive numbered suffixes.</p>
+        <label class="reorganization-checkbox-label">
+          <input type="checkbox" (change)="setCopyConsent($event)" />
+          I understand and want to start copying.
+        </label>
+        <div class="reorganization-modal-actions">
+          <button class="secondary-button" type="button" (click)="closeCopyConfirmation()">
+            Cancel
+          </button>
+          <button
+            class="primary-button"
+            type="button"
+            [disabled]="!copyConsent()"
+            (click)="confirmCopy()"
+          >
+            Start copying
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+</section>

@@ -1,14 +1,8 @@
 <main class="app-shell">
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Photo Manager home">
-      <span class="brand-mark" aria-hidden="true">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter">
-          <rect x="3" y="4" width="18" height="16" />
-          <circle cx="8.5" cy="9" r="1.5" />
-          <path d="m21 15-5-5L5 20" />
-        </svg>
-      </span>
-      <span>Photo Manager</span>
+    <a class="brand" href="/" aria-label="Offline Photo Manager home">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span>Offline Photo Manager</span>
     </a>
     <div class="topbar-actions">
       <button
@@ -24,6 +18,20 @@
         </svg>
         Library
       </button>
+      <button
+        class="secondary-button"
+        type="button"
+        aria-label="Reorganize library"
+        title="Reorganize library"
+        [disabled]="!library()?.isConfigured"
+        (click)="openReorganization()"
+      >
+        <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+          <path d="M4 5h16M4 12h10M4 19h6" />
+          <path d="m17 10 3 2-3 2M13 17l-3 2 3 2" />
+        </svg>
+        Reorganize
+      </button>
       <div class="topbar-status" aria-live="polite">
         <span class="status-dot" [class.status-dot--ready]="library()?.isConfigured"></span>
         {{ library()?.isConfigured ? 'Library ready' : 'Setup required' }}
@@ -31,6 +39,9 @@
     </div>
   </header>
 
+  @if (showingReorganization()) {
+    <app-reorganization (close)="closeReorganization()" />
+  } @else {
   <section class="workspace" aria-labelledby="page-title">
     <div class="page-heading">
       <div>
@@ -131,7 +142,7 @@
             No folder is selected yet. Choose one from the library menu. Scanning
             reads files and stores catalog data and previews separately.
           </p>
-          <p>Catalog and preview data are stored in <code>~/.local/share/photo-manager</code> by default.</p>
+          <p>Catalog and preview data are stored in <code>~/.local/share/offline-photo-manager</code> by default.</p>
           <button class="secondary-button" type="button" (click)="openLibraryPicker()">
             Browse folders
           </button>
@@ -874,25 +885,28 @@
     }
 
     @if (library()?.isConfigured) {
-      <section class="duplicate-review" aria-labelledby="people-review-title">
-        <div class="duplicate-review-heading">
-          <div>
-            <p class="eyebrow">Optional · local processing</p>
-            <h2 id="people-review-title">People</h2>
-            <p>
-              Names are assigned by you. Similar-face matches are suggestions and
-              never apply a label automatically.
-            </p>
+      <details class="duplicate-review" aria-labelledby="people-review-title">
+        <summary>
+          <div class="duplicate-review-heading">
+            <div>
+              <p class="eyebrow">Optional · local processing</p>
+              <h2 id="people-review-title">People</h2>
+              <p>
+                Names are assigned by you. Similar-face matches are suggestions and
+                never apply a label automatically.
+              </p>
+            </div>
           </div>
-          <button
-            class="secondary-button"
-            type="button"
-            [disabled]="isClearingPeopleData() || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running'"
-            (click)="requestPeopleDataRemoval()"
-          >
-            Remove face data and person tags
-          </button>
-        </div>
+        </summary>
+
+        <button
+          class="secondary-button"
+          type="button"
+          [disabled]="isClearingPeopleData() || peopleAnalysis()?.status === 'Queued' || peopleAnalysis()?.status === 'Running'"
+          (click)="requestPeopleDataRemoval()"
+        >
+          Remove face data and person tags
+        </button>
 
         <form class="page-heading-actions" aria-label="Create a person" (submit)="createPerson($event)">
           <label>
@@ -921,6 +935,15 @@
               <option [value]="person.id">{{ person.name }} · {{ person.photoCount }} photos</option>
             }
           </select>
+        </label>
+
+        <label class="reorganization-checkbox-label">
+          <input
+            type="checkbox"
+            [checked]="autoWriteXmp()"
+            (change)="updateAutoWriteXmp($event)"
+          />
+          Write XMP sidecar next to the original photo whenever a face is assigned
         </label>
 
         @if (isLoadingPeople()) {
@@ -976,14 +999,6 @@
                           (click)="findSimilarFaces(face)"
                         >
                           {{ findingSimilarFaces() && similarFaceSeedId() === face.id ? 'Searching…' : 'Find similar' }}
-                        </button>
-                        <button
-                          class="secondary-button"
-                          type="button"
-                          [disabled]="xmpExportPhotoId() === face.photo.id"
-                          (click)="exportPeopleToXmp(face.photo.id)"
-                        >
-                          {{ xmpExportPhotoId() === face.photo.id ? 'Writing…' : 'Write XMP sidecar' }}
                         </button>
                       </div>
                     </div>
@@ -1072,7 +1087,7 @@
         @if (isLoadingPeopleFaces()) {
           <p aria-live="polite">Loading detected faces…</p>
         }
-      </section>
+      </details>
     }
 
     @if (isPeopleDataRemovalOpen()) {
@@ -1170,6 +1185,14 @@
           </select>
         </label>
       }
+      <label>
+        Type
+        <select [value]="mediaTypeFilter()" (change)="updateMediaTypeFilter($event)">
+          <option value="">All media</option>
+          <option value="image">Photos</option>
+          <option value="video">Videos</option>
+        </select>
+      </label>
       <button class="secondary-button" type="submit">Apply</button>
       <button class="secondary-button" type="button" (click)="clearDateFilter()">
         Clear
@@ -1364,4 +1387,5 @@
       </nav>
     }
   </section>
+  }
 </main>

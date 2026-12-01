@@ -1,10 +1,10 @@
 using System.Numerics;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Data;
 using ImageMagick;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class DuplicateAnalysisWorker(
     IServiceScopeFactory scopeFactory,

@@ -3,7 +3,7 @@ using ImageMagick;
 using OpenCvSharp;
 using OpenCvSharp.Dnn;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class PhotoFaceRecognizer : IDisposable
 {

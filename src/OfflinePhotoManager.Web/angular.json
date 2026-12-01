@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "photo-manager-web": {
+    "offline-photo-manager-web": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -62,10 +62,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "photo-manager-web:build:production"
+              "buildTarget": "offline-photo-manager-web:build:production"
             },
             "development": {
-              "buildTarget": "photo-manager-web:build:development"
+              "buildTarget": "offline-photo-manager-web:build:development"
             }
           },
           "defaultConfiguration": "development"

@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
-using PhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Data;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class PeopleDetectionTests
@@ -18,7 +18,7 @@ public sealed class PeopleDetectionTests
     [Fact]
     public async Task FaceAnalysisRequiresExplicitConsentAndIndexedImages()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-people-consent-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-people-consent-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
 
@@ -59,7 +59,7 @@ public sealed class PeopleDetectionTests
     [Fact]
     public async Task PersonAssignmentsFilterPhotosAndXmpExportPreservesExistingMetadata()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-people-tags-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-people-tags-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var photoPath = Path.Combine(libraryRoot.FullName, "portrait.jpg");
@@ -219,7 +219,7 @@ public sealed class PeopleDetectionTests
     [Fact]
     public async Task SimilarFaceSuggestionsExcludePhotosAlreadyAssignedToSelectedPerson()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-similar-faces-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-similar-faces-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         var photoNames = new[] { "seed.jpg", "assigned.jpg", "unassigned.jpg" };

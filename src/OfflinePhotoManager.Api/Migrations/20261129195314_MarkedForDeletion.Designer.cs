@@ -4,11 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using PhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Data;
 
 #nullable disable
 
-namespace PhotoManager.Api.Migrations
+namespace OfflinePhotoManager.Api.Migrations
 {
     [DbContext(typeof(PhotoCatalogDbContext))]
     [Migration("20261129195314_MarkedForDeletion")]
@@ -20,7 +20,7 @@ namespace PhotoManager.Api.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
-            modelBuilder.Entity("PhotoManager.Api.Data.DuplicateAnalysisJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.DuplicateAnalysisJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -62,7 +62,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("DuplicateAnalysisJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.DuplicateSuggestion", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.DuplicateSuggestion", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -107,7 +107,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("DuplicateSuggestions");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.IndexJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.IndexJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -155,7 +155,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("IndexJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.MediaItem", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.MediaItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -221,7 +221,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("MediaItems");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.QualityAnalysisJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.QualityAnalysisJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -266,7 +266,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("QualityAnalysisJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.QualityIssue", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.QualityIssue", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()

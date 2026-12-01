@@ -10,6 +10,7 @@ describe('App', () => {
   let httpTesting: HttpTestingController;
 
   beforeEach(async () => {
+    localStorage.removeItem('autoWriteXmp');
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideHttpClient(), provideHttpClientTesting()],
@@ -756,12 +757,28 @@ describe('App', () => {
     createPerson.flush({ id: 'person-1', name: 'Alice', photoCount: 0 });
     fixture.detectChanges();
 
+    const autoXmp = page.querySelector(
+      'details[aria-labelledby="people-review-title"] input[type="checkbox"]',
+    ) as HTMLInputElement;
+    expect(autoXmp.checked).toBe(false);
+    autoXmp.checked = true;
+    autoXmp.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
     const assignButton = Array.from(page.querySelectorAll('button'))
       .find((button) => button.textContent?.trim() === 'Assign face');
     assignButton!.click();
     const assignFace = httpTesting.expectOne('/api/library/people/faces/face-1/assign');
     expect(assignFace.request.body).toEqual({ personId: 'person-1' });
     assignFace.flush(null);
+    const exportRequest = httpTesting.expectOne(
+      '/api/photos/photo-1/people/export-xmp',
+    );
+    expect(exportRequest.request.body).toEqual({ confirmed: true });
+    exportRequest.flush({
+      relativeSidecarPath: 'portrait.xmp',
+      personNames: ['Alice'],
+    });
     httpTesting.expectOne('/api/library/people').flush([
       { id: 'person-1', name: 'Alice', photoCount: 1 },
     ]);
@@ -788,17 +805,6 @@ describe('App', () => {
       totalCount: 0,
     });
 
-    const exportButton = Array.from(page.querySelectorAll('button'))
-      .find((button) => button.textContent?.trim() === 'Write XMP sidecar');
-    exportButton!.click();
-    const exportRequest = httpTesting.expectOne(
-      '/api/photos/photo-1/people/export-xmp',
-    );
-    expect(exportRequest.request.body).toEqual({ confirmed: true });
-    exportRequest.flush({
-      relativeSidecarPath: 'portrait.xmp',
-      personNames: ['Alice'],
-    });
     fixture.detectChanges();
     expect(page.textContent).toContain('Wrote Alice to portrait.xmp.');
   });
@@ -845,7 +851,7 @@ describe('App', () => {
 
     const page = fixture.nativeElement as HTMLElement;
     const peopleSection = page.querySelector(
-      'section[aria-labelledby="people-review-title"]',
+      'details[aria-labelledby="people-review-title"]',
     ) as HTMLElement;
     const personSelect = peopleSection.querySelector('select') as HTMLSelectElement;
     personSelect.value = 'person-1';
@@ -950,7 +956,7 @@ function flushStartupRequests(httpTesting: HttpTestingController, configured: bo
           folderName: null,
           mediaCount: 0,
           rootPath: null,
-          dataDirectory: '/tmp/photo-manager-data',
+          dataDirectory: '/tmp/offline-photo-manager-data',
           latestScan: null,
           latestDuplicateAnalysis: null,
           latestQualityAnalysis: null,
@@ -965,7 +971,7 @@ function readyLibrary() {
     folderName: 'photo-library',
     mediaCount: 0,
     rootPath: '/tmp/photo-library',
-    dataDirectory: '/tmp/photo-manager-data',
+    dataDirectory: '/tmp/offline-photo-manager-data',
     latestScan: null,
     latestDuplicateAnalysis: null,
     latestQualityAnalysis: null,

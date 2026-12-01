@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Text;
 using ImageMagick;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public static class PerceptualHasher
 {

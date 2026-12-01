@@ -1,15 +1,15 @@
 using System.Text;
 using ImageMagick;
-using PhotoManager.Api.Services;
+using OfflinePhotoManager.Api.Services;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 public sealed class PerceptualHasherTests
 {
     [Fact]
     public void HashMatchesResizedAndRotatedCopiesButRejectsDifferentContent()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-phash-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-phash-");
         var originalPath = Path.Combine(temporaryRoot.FullName, "original.jpg");
         var resizedPath = Path.Combine(temporaryRoot.FullName, "resized.jpg");
         var rotatedPath = Path.Combine(temporaryRoot.FullName, "rotated.jpg");

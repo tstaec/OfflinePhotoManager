@@ -1,4 +1,4 @@
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [CollectionDefinition(Name)]
 public sealed class EnvironmentVariableTestCollection

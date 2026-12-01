@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
-using PhotoManager.Api.Endpoints;
-using PhotoManager.Api.Services;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Endpoints;
+using OfflinePhotoManager.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 var catalogPaths = new PhotoCatalogPaths();
@@ -12,6 +12,7 @@ builder.Services.AddSingleton<IndexScanQueue>();
 builder.Services.AddSingleton<DuplicateAnalysisQueue>();
 builder.Services.AddSingleton<QualityAnalysisQueue>();
 builder.Services.AddSingleton<PeopleAnalysisQueue>();
+builder.Services.AddSingleton<ReorganizationCopyQueue>();
 builder.Services.AddHttpClient("PeopleModels", client =>
     client.Timeout = TimeSpan.FromMinutes(10));
 builder.Services.AddSingleton<PeopleModelStore>();
@@ -21,6 +22,7 @@ builder.Services.AddHostedService<LibraryIndexer>();
 builder.Services.AddHostedService<DuplicateAnalysisWorker>();
 builder.Services.AddHostedService<PhotoQualityWorker>();
 builder.Services.AddHostedService<PeopleDetectionWorker>();
+builder.Services.AddHostedService<ReorganizationCopyWorker>();
 
 var app = builder.Build();
 
@@ -69,6 +71,19 @@ await using (var scope = app.Services.CreateAsyncScope())
         job.ErrorMessage = "The application stopped before face analysis completed. Start a new analysis to try again.";
     }
 
+    var interruptedReorganizationJobs = await db.ReorganizationCopyJobs
+        .Where(job =>
+            job.Status == "Queued" ||
+            job.Status == "Running" ||
+            job.Status == "Cancelling")
+        .ToListAsync();
+    foreach (var job in interruptedReorganizationJobs)
+    {
+        job.Status = "Interrupted";
+        job.CompletedUtc = DateTime.UtcNow;
+        job.ErrorMessage = "The application stopped before copying completed. Resume this job to continue.";
+    }
+
     await db.SaveChangesAsync();
     if (OperatingSystem.IsLinux() && File.Exists(catalogPaths.Database))
     {
@@ -82,6 +97,7 @@ app.MapLibraryEndpoints();
 app.MapDuplicateEndpoints();
 app.MapQualityAnalysisEndpoints();
 app.MapPeopleEndpoints();
+app.MapReorganizationEndpoints();
 
 app.Run();
 

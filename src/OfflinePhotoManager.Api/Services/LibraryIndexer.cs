@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using MetadataExtractor;
-using PhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Data;
 using ImageMagick;
 using ImageReader = MetadataExtractor.ImageMetadataReader;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class LibraryIndexer(
     IServiceScopeFactory scopeFactory,

@@ -3,11 +3,11 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using PhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Data;
 
 #nullable disable
 
-namespace PhotoManager.Api.Migrations
+namespace OfflinePhotoManager.Api.Migrations
 {
     [DbContext(typeof(PhotoCatalogDbContext))]
     partial class PhotoCatalogDbContextModelSnapshot : ModelSnapshot
@@ -17,7 +17,7 @@ namespace PhotoManager.Api.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
-            modelBuilder.Entity("PhotoManager.Api.Data.DetectedFace", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.DetectedFace", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -61,7 +61,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("DetectedFaces");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.DuplicateAnalysisJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.DuplicateAnalysisJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -103,7 +103,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("DuplicateAnalysisJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.DuplicateSuggestion", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.DuplicateSuggestion", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -148,7 +148,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("DuplicateSuggestions");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.IndexJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.IndexJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -196,7 +196,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("IndexJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.MediaItem", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.MediaItem", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -262,7 +262,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("MediaItems");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.PeopleAnalysisJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.PeopleAnalysisJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -310,7 +310,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("PeopleAnalysisJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.Person", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.Person", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -339,7 +339,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("People");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.PhotoPerson", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.PhotoPerson", b =>
                 {
                     b.Property<Guid>("MediaItemId")
                         .HasColumnType("TEXT");
@@ -357,7 +357,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("PhotoPeople");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.QualityAnalysisJob", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.QualityAnalysisJob", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -402,7 +402,7 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("QualityAnalysisJobs");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.QualityIssue", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.QualityIssue", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
@@ -438,9 +438,157 @@ namespace PhotoManager.Api.Migrations
                     b.ToTable("QualityIssues");
                 });
 
-            modelBuilder.Entity("PhotoManager.Api.Data.PhotoPerson", b =>
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.ReorganizationAssignment", b =>
                 {
-                    b.HasOne("PhotoManager.Api.Data.Person", null)
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MediaItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FolderPath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PlanId", "MediaItemId");
+
+                    b.HasIndex("PlanId", "FolderPath");
+
+                    b.ToTable("ReorganizationAssignments");
+                });
+
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.ReorganizationCopyJob", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CopiedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FailedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LibraryRoot")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProcessedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("StartedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetRoot")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("TotalCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlanId", "CreatedUtc");
+
+                    b.ToTable("ReorganizationCopyJobs");
+                });
+
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.ReorganizationCopyJobItem", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MediaItemId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DestinationRelativePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SourceFileSize")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SourceLastModifiedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SourceRelativePath")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("JobId", "MediaItemId");
+
+                    b.HasIndex("JobId", "Status");
+
+                    b.ToTable("ReorganizationCopyJobItems");
+                });
+
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.ReorganizationFolder", b =>
+                {
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RelativePath")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("PlanId", "RelativePath");
+
+                    b.ToTable("ReorganizationFolders");
+                });
+
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.ReorganizationPlan", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LibraryRoot")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetRoot")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LibraryRoot")
+                        .IsUnique();
+
+                    b.ToTable("ReorganizationPlans");
+                });
+
+            modelBuilder.Entity("OfflinePhotoManager.Api.Data.PhotoPerson", b =>
+                {
+                    b.HasOne("OfflinePhotoManager.Api.Data.Person", null)
                         .WithMany()
                         .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade)

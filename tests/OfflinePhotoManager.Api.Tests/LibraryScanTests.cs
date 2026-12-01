@@ -6,7 +6,7 @@ using ImageMagick;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class LibraryScanTests
@@ -33,7 +33,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
     [Fact]
     public async Task ScanIndexesLocalMediaCreatesSeparatePreviewAndIsIdempotent()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-tests-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-tests-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var imagePath = Path.Combine(libraryRoot.FullName, "sample.jpg");
@@ -128,7 +128,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
 
             var thumbnailPath = Path.Combine(
                 dataRoot,
-                "photo-manager",
+                "offline-photo-manager",
                 "thumbnails",
                 $"{Guid.Parse(photoId!):N}.jpg");
             var previousThumbnailWriteTime = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -153,10 +153,10 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
 
             var currentImageHash = await HashFileAsync(imagePath);
             Assert.Equal(originalImageHash, currentImageHash);
-            Assert.True(Directory.Exists(Path.Combine(dataRoot, "photo-manager", "thumbnails")));
+            Assert.True(Directory.Exists(Path.Combine(dataRoot, "offline-photo-manager", "thumbnails")));
             if (OperatingSystem.IsLinux())
             {
-                var catalogFile = Path.Combine(dataRoot, "photo-manager", "catalog.db");
+                var catalogFile = Path.Combine(dataRoot, "offline-photo-manager", "catalog.db");
                 Assert.Equal(
                     UnixFileMode.UserRead | UnixFileMode.UserWrite,
                     File.GetUnixFileMode(catalogFile));
@@ -172,7 +172,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
     [Fact]
     public async Task DirectoryPickerListsFoldersAndPersistsTheSelectedLibrary()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-picker-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-picker-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
@@ -208,7 +208,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
 
             var selectedPathFile = Path.Combine(
                 dataRoot,
-                "photo-manager",
+                "offline-photo-manager",
                 "selected-library.txt");
             Assert.Equal(
                 libraryRoot.FullName,
@@ -255,7 +255,7 @@ gAooooAKKKKACiiigAooooAKKKKACiiigAooooA//9k=
     [Fact]
     public async Task ScanEndpointRejectsUnconfiguredLibrary()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-unconfigured-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-unconfigured-");
         var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
         var originalLibraryRoot = Environment.GetEnvironmentVariable("PhotoLibrary__RootPath");
 

@@ -7,7 +7,7 @@ using ImageMagick;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class DuplicateAnalysisTests
@@ -15,7 +15,7 @@ public sealed class DuplicateAnalysisTests
     [Fact]
     public async Task AnalysisFindsExactResizedAndRotatedCopiesForManualReview()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-duplicates-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-duplicates-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var originalPath = Path.Combine(libraryRoot.FullName, "original.jpg");
@@ -174,7 +174,7 @@ public sealed class DuplicateAnalysisTests
     [Fact]
     public async Task SameDateNumberedFilesAreNotSuggestedAsDuplicates()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-date-names-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-date-names-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var firstPath = Path.Combine(libraryRoot.FullName, "20250102_123.jpg");

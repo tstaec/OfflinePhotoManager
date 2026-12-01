@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class PeopleModelStore(
     PhotoCatalogPaths catalogPaths,

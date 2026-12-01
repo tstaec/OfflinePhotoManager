@@ -5,7 +5,7 @@
 **/node_modules/
 **/.angular/
 **/dist/
-**/photo-manager.db*
+**/offline-photo-manager.db*
 **/catalog.db*
 **/selected-library.txt
 **/thumbnails/

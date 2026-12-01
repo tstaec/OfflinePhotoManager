@@ -1,4 +1,4 @@
-namespace PhotoManager.Api.Services;
+namespace OfflinePhotoManager.Api.Services;
 
 public sealed class PhotoLibrarySelection(PhotoCatalogPaths catalogPaths)
 {

@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using PhotoManager.Api.Data;
-using PhotoManager.Api.Services;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Services;
 
-namespace PhotoManager.Api.Endpoints;
+namespace OfflinePhotoManager.Api.Endpoints;
 
 public static class LibraryEndpoints
 {
@@ -123,11 +123,16 @@ public static class LibraryEndpoints
                     cancellationToken) ||
                 await db.PeopleAnalysisJobs.AnyAsync(
                     job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.ReorganizationCopyJobs.AnyAsync(
+                    job => job.Status == "Queued" ||
+                           job.Status == "Running" ||
+                           job.Status == "Cancelling",
                     cancellationToken);
             if (active)
             {
                 return Results.Conflict(new ErrorResponse(
-                    "The selected library cannot be changed while a scan or analysis is active."));
+                    "The selected library cannot be changed while a scan, analysis, or copy is active."));
             }
 
             await librarySelection.SaveRootAsync(root, cancellationToken);
@@ -166,11 +171,16 @@ public static class LibraryEndpoints
                     cancellationToken) ||
                 await db.PeopleAnalysisJobs.AnyAsync(
                     job => job.Status == "Queued" || job.Status == "Running",
+                    cancellationToken) ||
+                await db.ReorganizationCopyJobs.AnyAsync(
+                    job => job.Status == "Queued" ||
+                           job.Status == "Running" ||
+                           job.Status == "Cancelling",
                     cancellationToken);
             if (active)
             {
                 return Results.Conflict(new ErrorResponse(
-                    "A library scan or analysis is already running."));
+                    "A library scan, analysis, or reorganization copy is already running."));
             }
 
             var job = new IndexJob
@@ -232,6 +242,7 @@ public static class LibraryEndpoints
             DateOnly? fromDate,
             DateOnly? toDate,
             Guid? personId,
+            string? mediaType,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoLibrarySelection librarySelection,
@@ -250,12 +261,22 @@ public static class LibraryEndpoints
                 return Results.BadRequest(new ErrorResponse("The requested page is too large."));
             }
 
+            if (mediaType is not null && mediaType is not ("image" or "video"))
+            {
+                return Results.BadRequest(new ErrorResponse(
+                    "mediaType must be 'image' or 'video'."));
+            }
+
             var root = librarySelection.GetRoot(configuration);
             var query = db.MediaItems.AsNoTracking()
                 .Where(item =>
                     root != null &&
                     item.LibraryRoot == root &&
                     item.MarkedForDeletionUtc == null);
+            if (mediaType is not null)
+            {
+                query = query.Where(item => item.MediaType == mediaType);
+            }
             if (personId is { } selectedPersonId)
             {
                 query = query.Where(item =>
@@ -310,6 +331,7 @@ public static class LibraryEndpoints
             DateOnly? date,
             DateOnly? fromDate,
             DateOnly? toDate,
+            string? mediaType,
             PhotoCatalogDbContext db,
             IConfiguration configuration,
             PhotoLibrarySelection librarySelection,
@@ -328,12 +350,22 @@ public static class LibraryEndpoints
                 return Results.BadRequest(new ErrorResponse("The requested page is too large."));
             }
 
+            if (mediaType is not null && mediaType is not ("image" or "video"))
+            {
+                return Results.BadRequest(new ErrorResponse(
+                    "mediaType must be 'image' or 'video'."));
+            }
+
             var root = librarySelection.GetRoot(configuration);
             var query = db.MediaItems.AsNoTracking()
                 .Where(item =>
                     root != null &&
                     item.LibraryRoot == root &&
                     item.MarkedForDeletionUtc != null);
+            if (mediaType is not null)
+            {
+                query = query.Where(item => item.MediaType == mediaType);
+            }
             var filtered = ApplyDateFilter(query, date, fromDate, toDate);
             if (filtered.Error is not null)
             {
@@ -500,7 +532,7 @@ public static class LibraryEndpoints
         return Results.NoContent();
     }
 
-    private static (IQueryable<MediaItem> Query, string? Error) ApplyDateFilter(
+    internal static (IQueryable<MediaItem> Query, string? Error) ApplyDateFilter(
         IQueryable<MediaItem> query,
         DateOnly? date,
         DateOnly? fromDate,

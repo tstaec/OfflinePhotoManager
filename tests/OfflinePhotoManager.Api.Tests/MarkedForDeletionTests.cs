@@ -5,7 +5,7 @@ using ImageMagick;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 
-namespace PhotoManager.Api.Tests;
+namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class MarkedForDeletionTests
@@ -13,7 +13,7 @@ public sealed class MarkedForDeletionTests
     [Fact]
     public async Task MarkingHidesFileWithoutDeletingItAndCanBeReversedAfterRescan()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-marked-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-marked-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var photoPath = Path.Combine(libraryRoot.FullName, "keep-me.jpg");
@@ -97,7 +97,7 @@ public sealed class MarkedForDeletionTests
     [Fact]
     public async Task PhotoListsSupportExactAndInclusiveDateRangeFilters()
     {
-        var temporaryRoot = Directory.CreateTempSubdirectory("photo-manager-date-filter-");
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-date-filter-");
         var libraryRoot = Directory.CreateDirectory(Path.Combine(temporaryRoot.FullName, "library"));
         var dataRoot = Path.Combine(temporaryRoot.FullName, "data");
         var firstPath = Path.Combine(libraryRoot.FullName, "first.jpg");
