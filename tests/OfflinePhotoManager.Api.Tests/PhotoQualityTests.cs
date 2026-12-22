@@ -4,13 +4,89 @@ using System.Text;
 using System.Text.Json;
 using ImageMagick;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using OfflinePhotoManager.Api.Data;
+using OfflinePhotoManager.Api.Services;
 
 namespace OfflinePhotoManager.Api.Tests;
 
 [Collection(EnvironmentVariableTestCollection.Name)]
 public sealed class PhotoQualityTests
 {
+    [Fact]
+    public async Task SecondInstanceCannotInterruptAnActiveQualityJob()
+    {
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-lock-");
+        var originalXdgDataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        var jobId = Guid.NewGuid();
+
+        try
+        {
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", temporaryRoot.FullName);
+            using (var first = new WebApplicationFactory<Program>())
+            {
+                using var firstClient = first.CreateClient();
+                await using (var scope = first.Services.CreateAsyncScope())
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<PhotoCatalogDbContext>();
+                    db.QualityAnalysisJobs.Add(new QualityAnalysisJob
+                    {
+                        Id = jobId,
+                        LibraryRoot = temporaryRoot.FullName,
+                        Status = "Running",
+                        CreatedUtc = DateTime.UtcNow
+                    });
+                    await db.SaveChangesAsync();
+                }
+
+                using var second = new WebApplicationFactory<Program>();
+                var exception = Assert.Throws<InvalidOperationException>(() => second.CreateClient());
+                Assert.Contains("Could not lock the photo catalog", exception.Message);
+
+                await using var verifyScope = first.Services.CreateAsyncScope();
+                var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PhotoCatalogDbContext>();
+                Assert.Equal("Running", (await verifyDb.QualityAnalysisJobs.SingleAsync()).Status);
+            }
+
+            using var restarted = new WebApplicationFactory<Program>();
+            using var restartedClient = restarted.CreateClient();
+            await using var restartedScope = restarted.Services.CreateAsyncScope();
+            var restartedDb = restartedScope.ServiceProvider.GetRequiredService<PhotoCatalogDbContext>();
+            Assert.Equal("Interrupted", (await restartedDb.QualityAnalysisJobs.SingleAsync()).Status);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XDG_DATA_HOME", originalXdgDataHome);
+            temporaryRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void QualityCheckNormalizesSixteenBitTiff()
+    {
+        var temporaryRoot = Directory.CreateTempSubdirectory("offline-photo-manager-quality-tiff-");
+        var path = Path.Combine(temporaryRoot.FullName, "gray.tiff");
+
+        try
+        {
+            using var image = new MagickImage(MagickColors.Gray, 128, 128)
+            {
+                Depth = 16
+            };
+            image.Write(path, MagickFormat.Tiff);
+
+            var result = PhotoQualityDetector.Analyze(path);
+
+            Assert.NotNull(result);
+        }
+        finally
+        {
+            temporaryRoot.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task QualityCheckFindsBlurredBlackAndWhitePhotosWithoutChangingOriginals()
     {

@@ -4,13 +4,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">$(DefineConstants);OPENCVSHARP5</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="15.1.1" />
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />
-    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260308" />
-    <PackageReference Include="OpenCvSharp4.official.runtime.ubuntu.24.04-x64" Version="4.13.0.20260308" />
+    <PackageReference Include="OpenCvSharp4" Version="4.13.0.20260308" Condition="'$(RuntimeIdentifier)' != 'linux-arm64'" />
+    <PackageReference Include="OpenCvSharp4.official.runtime.ubuntu.24.04-x64" Version="4.13.0.20260308" Condition="'$(RuntimeIdentifier)' != 'linux-arm64'" />
+    <PackageReference Include="OpenCvSharp5" Version="5.1.0.20261213" Condition="'$(RuntimeIdentifier)' == 'linux-arm64'" />
+    <PackageReference Include="OpenCvSharp5.official.runtime.linux-arm64.headless" Version="5.1.0.20261213" Condition="'$(RuntimeIdentifier)' == 'linux-arm64'" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

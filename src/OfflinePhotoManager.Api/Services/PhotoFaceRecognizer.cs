@@ -24,7 +24,11 @@ public sealed class PhotoFaceRecognizer : IDisposable
             scoreThreshold: 0.9f,
             nmsThreshold: 0.3f,
             topK: 5000);
+#if OPENCVSHARP5
+        recognizer = Cv2.Dnn.ReadNetFromONNX(models.RecognizerPath) ??
+#else
         recognizer = CvDnn.ReadNetFromOnnx(models.RecognizerPath) ??
+#endif
                      throw new InvalidDataException(
                          "The local face recognition model could not be loaded.");
     }
@@ -94,7 +98,11 @@ public sealed class PhotoFaceRecognizer : IDisposable
                 aligned,
                 transform,
                 new Size(AlignedFaceSize, AlignedFaceSize));
+#if OPENCVSHARP5
+            using var blob = Cv2.Dnn.BlobFromImage(
+#else
             using var blob = CvDnn.BlobFromImage(
+#endif
                 aligned,
                 1,
                 new Size(AlignedFaceSize, AlignedFaceSize),

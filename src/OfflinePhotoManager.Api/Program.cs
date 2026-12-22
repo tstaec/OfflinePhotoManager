@@ -7,6 +7,7 @@ var builder = WebApplication.CreateBuilder(args);
 var catalogPaths = new PhotoCatalogPaths();
 
 builder.Services.AddSingleton(catalogPaths);
+builder.Services.AddSingleton<PhotoCatalogLock>();
 builder.Services.AddSingleton<PhotoLibrarySelection>();
 builder.Services.AddSingleton<IndexScanQueue>();
 builder.Services.AddSingleton<DuplicateAnalysisQueue>();
@@ -25,6 +26,16 @@ builder.Services.AddHostedService<PeopleDetectionWorker>();
 builder.Services.AddHostedService<ReorganizationCopyWorker>();
 
 var app = builder.Build();
+
+var webRootPath = app.Environment.WebRootPath;
+if (!string.IsNullOrWhiteSpace(webRootPath) &&
+    File.Exists(Path.Combine(webRootPath, "index.html")))
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
+_ = app.Services.GetRequiredService<PhotoCatalogLock>();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {

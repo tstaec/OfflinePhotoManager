@@ -39,6 +39,46 @@ describe('App', () => {
     expect(page.textContent).toContain('The app will not scan until you explicitly start it.');
   });
 
+  it('keeps photo browsing as the home page and groups checks behind its menu', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    httpTesting.expectOne('/api/photos?page=1&pageSize=60').flush({
+      items: [catalogPhoto('photo-1', 'holiday.jpg')],
+      page: 1,
+      pageSize: 60,
+      totalCount: 1,
+    });
+    httpTesting.expectOne('/api/library').flush(readyLibrary());
+    httpTesting.expectOne('/api/library/people/faces?page=1&pageSize=30').flush({
+      items: [],
+      page: 1,
+      pageSize: 30,
+      totalCount: 0,
+    });
+    httpTesting.expectOne('/api/library/people').flush([]);
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('#page-title')?.textContent).toContain('Browse photos');
+    expect(page.textContent).toContain('holiday.jpg');
+    expect(page.querySelector('[aria-label="Check photo quality"]')).toBeNull();
+    expect(page.querySelector('[aria-label="Find duplicates"]')).toBeNull();
+
+    (page.querySelector('[aria-label="Open checks and tools"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(page.querySelector('#page-title')?.textContent).toContain('Checks & tools');
+    expect(page.querySelector('.media-card')).toBeNull();
+    expect(page.querySelector('[aria-label="Check photo quality"]')).not.toBeNull();
+    expect(page.querySelector('[aria-label="Find duplicates"]')).not.toBeNull();
+    expect(page.querySelector('[aria-label="Find people"]')).not.toBeNull();
+    expect(page.querySelector('[aria-label="Reorganize library"]')).not.toBeNull();
+
+    (page.querySelector('[aria-label="Browse photos"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(page.querySelector('#page-title')?.textContent).toContain('Browse photos');
+    expect(page.querySelector('.media-card')).not.toBeNull();
+  });
+
   it('lets the user select a library folder from the menu without starting a scan', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
@@ -426,7 +466,11 @@ describe('App', () => {
     fixture.detectChanges();
 
     (fixture.nativeElement.querySelector(
-      '.page-heading-actions button:nth-of-type(4)',
+      '[aria-label="Open checks and tools"]',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector(
+      '[aria-label="Find duplicates"]',
     ) as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('a match can be reported');
@@ -541,7 +585,11 @@ describe('App', () => {
     fixture.detectChanges();
 
     (fixture.nativeElement.querySelector(
-      '.page-heading-actions button:nth-of-type(2)',
+      '[aria-label="Open checks and tools"]',
+    ) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector(
+      '[aria-label="Check photo quality"]',
     ) as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain(
@@ -652,6 +700,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
+    (page.querySelector('[aria-label="Open checks and tools"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
     const findPeopleButton = page.querySelector<HTMLButtonElement>(
       'button[aria-label="Find people"]',
     );
@@ -783,7 +833,10 @@ describe('App', () => {
       { id: 'person-1', name: 'Alice', photoCount: 1 },
     ]);
     fixture.detectChanges();
+    expect(page.textContent).toContain('Wrote Alice to portrait.xmp.');
 
+    (page.querySelector('[aria-label="Browse photos"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
     const personFilter = page.querySelector(
       'form[aria-label="Filter media by date and person"] select',
     ) as HTMLSelectElement;
@@ -806,7 +859,6 @@ describe('App', () => {
     });
 
     fixture.detectChanges();
-    expect(page.textContent).toContain('Wrote Alice to portrait.xmp.');
   });
 
   it('removes a similar face after it is successfully assigned to a person', () => {
@@ -850,6 +902,8 @@ describe('App', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
+    (page.querySelector('[aria-label="Open checks and tools"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
     const peopleSection = page.querySelector(
       'details[aria-labelledby="people-review-title"]',
     ) as HTMLElement;

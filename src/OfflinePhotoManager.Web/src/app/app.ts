@@ -125,6 +125,7 @@ export class App implements OnInit {
   );
   protected readonly xmpExportPhotoId = signal<string | null>(null);
   protected readonly xmpExportMessage = signal<string | null>(null);
+  protected readonly showingChecks = signal(false);
   protected readonly showingReorganization = signal(false);
 
   ngOnInit(): void {
@@ -182,10 +183,23 @@ export class App implements OnInit {
   }
 
   protected openReorganization(): void {
+    this.showingChecks.set(true);
     this.showingReorganization.set(true);
   }
 
   protected closeReorganization(): void {
+    this.showingReorganization.set(false);
+  }
+
+  protected openChecks(): void {
+    this.selectedPhoto.set(null);
+    this.showingChecks.set(true);
+    this.showingReorganization.set(false);
+  }
+
+  protected openPhotos(): void {
+    this.selectedPhoto.set(null);
+    this.showingChecks.set(false);
     this.showingReorganization.set(false);
   }
 

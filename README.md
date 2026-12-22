@@ -29,24 +29,20 @@ dotnet test OfflinePhotoManager.sln
 
 ## Run locally
 
-Start the API in one terminal. It listens on loopback:
+Start the API and Angular UI together from the repository root:
 
 ```sh
-dotnet run --project src/OfflinePhotoManager.Api --urls http://127.0.0.1:5000
+./start.sh
 ```
 
-In another terminal, install frontend dependencies and start Angular:
-
-```sh
-cd src/OfflinePhotoManager.Web
-npm install
-npm start
-```
+Press **Ctrl+C** to stop both services.
 
 Open the local URL printed by Angular. Its development proxy forwards `/api`
-requests to the local .NET service. Use the **Choose library** menu to browse
-folders and select a library. The picker lists directories only, skips symbolic
-links, and excludes `/proc`, `/sys`, and `/dev`. The selected path is stored in
+requests to the local .NET service. The **Photos** view is the home page; open
+**Checks & tools** for quality and duplicate review, optional people detection,
+and reorganization. Use the **Library** menu to browse folders and select a
+library. The picker lists directories only, skips symbolic links, and excludes
+`/proc`, `/sys`, and `/dev`. The selected path is stored in
 `selected-library.txt` under the app data directory. Selecting a folder does not
 scan it; a separate confirmation is required to start a read-only scan. Normal
 scans skip files whose size and modification time match a complete catalog
@@ -54,10 +50,38 @@ entry. Enable full verification in the confirmation dialog to re-read and
 rebuild every supported file; use this when content may have changed without
 changing either metadata value. The Angular app can be built with `npm run build`.
 
+## Deploying on Linux ARM64
+
+Build the self-contained API on a machine with the .NET 10 SDK, and build the
+Angular production bundle with Node.js 24:
+
+```sh
+dotnet publish src/OfflinePhotoManager.Api -c Release -r linux-arm64 --self-contained true -o /tmp/offline-photo-manager-arm64
+(cd src/OfflinePhotoManager.Web && npm ci && npm run build)
+mkdir -p /tmp/offline-photo-manager-arm64/wwwroot
+cp -a src/OfflinePhotoManager.Web/dist/offline-photo-manager-web/browser/. /tmp/offline-photo-manager-arm64/wwwroot/
+```
+
+When `wwwroot/index.html` is present, the API serves the Angular UI and its
+assets from the same origin. A Raspberry Pi does not need the .NET runtime
+installed for a self-contained publish. Keep the catalog under the service
+user's private app-data directory, separate from the original media.
+
+The API has no built-in authentication or TLS; every mapped API operation is
+available to clients that can reach its listening address. Expose it only on a
+trusted network and never forward its port to the public internet. OpenCvSharp
+native runtimes are selected by target RID: Ubuntu 24.04 x64 for x64 builds and
+the portable headless ARM64 runtime for Raspberry Pi builds. Deployment does not
+select or scan a photo library; review the configured path and scan confirmation
+separately.
+
 ## Data and original files
 
 - Catalogs created before the rename live in `~/.local/share/photo-manager`;
   that directory is still used if the new one does not exist.
+- Only one API instance can use a catalog at a time. The API holds
+  `catalog.lock` in the data directory until it stops; a second instance
+  refuses to start rather than interrupting the first instance's jobs.
 - Original photos and videos remain in the configured folder. Indexing opens
   source files for reading; it does not move, rename, rewrite, or delete them.
 - By default, the SQLite catalog and generated JPEG previews are stored under
@@ -129,11 +153,14 @@ checkbox in the People section to write the assigned names to an `.xmp`
 sidecar next to the original every time a face is assigned (the setting is
 remembered in the browser), preserving unrelated XMP data;
 the original image is never rewritten. Removing local people data does not
-remove or change existing XMP sidecars. Face analysis currently uses the
-OpenCvSharp Ubuntu 24.04 x64 native runtime package. Other Linux distributions
-and architectures have not been verified and may need a compatible OpenCV
-runtime package. On Ubuntu 24.04 x64, install the native Tesseract dependency
-with `sudo apt install libtesseract5` before running face analysis.
+remove or change existing XMP sidecars. Face analysis uses the Ubuntu 24.04 x64
+runtime for x64 builds and the portable headless OpenCvSharp 5 runtime on
+Raspberry Pi. The ARM64 runtime and DNN preprocessing have been verified on
+Debian 13, but model inference and performance on the Pi have not been tested.
+On Ubuntu 24.04 x64, install the native Tesseract dependency with
+`sudo apt install libtesseract5` before running face analysis. People detection
+still requires its separate explicit opt-in, and model files are downloaded
+locally only when analysis is started.
 
 ## Current scope
 

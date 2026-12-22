@@ -26,24 +26,23 @@ public static class PhotoQualityDetector
         image.Alpha(AlphaAction.Remove);
         image.Resize(new MagickGeometry(SampleSize, SampleSize));
         image.Grayscale(PixelIntensityMethod.Rec709Luminance);
+        image.Depth = 8;
 
         cancellationToken.ThrowIfCancellationRequested();
-        var rgb = image.ToByteArray(MagickFormat.Rgb);
+        var pixels = image.ToByteArray(MagickFormat.Gray);
         var width = checked((int)image.Width);
         var height = checked((int)image.Height);
         var pixelCount = checked(width * height);
-        if (rgb.Length != pixelCount * 3)
+        if (pixels.Length != pixelCount)
         {
             throw new InvalidDataException("The image could not be normalized for quality analysis.");
         }
 
         var blackPixels = 0;
         var whitePixels = 0;
-        var pixels = new byte[pixelCount];
         for (var index = 0; index < pixelCount; index++)
         {
-            var luminance = rgb[index * 3];
-            pixels[index] = luminance;
+            var luminance = pixels[index];
             if (luminance <= BlackPixelMaximum)
             {
                 blackPixels++;

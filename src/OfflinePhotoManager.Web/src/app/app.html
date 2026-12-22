@@ -21,16 +21,22 @@
       <button
         class="secondary-button"
         type="button"
-        aria-label="Reorganize library"
-        title="Reorganize library"
-        [disabled]="!library()?.isConfigured"
-        (click)="openReorganization()"
+        aria-label="Browse photos"
+        title="Browse photos"
+        [attr.aria-current]="showingChecks() ? null : 'page'"
+        (click)="openPhotos()"
       >
-        <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
-          <path d="M4 5h16M4 12h10M4 19h6" />
-          <path d="m17 10 3 2-3 2M13 17l-3 2 3 2" />
-        </svg>
-        Reorganize
+        Photos
+      </button>
+      <button
+        class="secondary-button"
+        type="button"
+        aria-label="Open checks and tools"
+        title="Checks and tools"
+        [attr.aria-current]="showingChecks() ? 'page' : null"
+        (click)="openChecks()"
+      >
+        Checks &amp; tools
       </button>
       <div class="topbar-status" aria-live="polite">
         <span class="status-dot" [class.status-dot--ready]="library()?.isConfigured"></span>
@@ -47,9 +53,17 @@
       <div>
         <p class="eyebrow">Your collection</p>
         <h1 id="page-title">
-          {{ viewingMarkedForDeletion() ? 'Marked for deletion' : 'Browse photos' }}
+          {{
+            showingChecks()
+              ? 'Checks & tools'
+              : viewingMarkedForDeletion()
+                ? 'Marked for deletion'
+                : 'Browse photos'
+          }}
         </h1>
-        @if (library()?.isConfigured) {
+        @if (showingChecks()) {
+          <p class="subtitle">Run local checks and review suggestions for your collection.</p>
+        } @else if (library()?.isConfigured) {
           <p class="subtitle">
             {{ library()?.folderName }} · {{ library()?.mediaCount }} items indexed
           </p>
@@ -58,19 +72,7 @@
         }
       </div>
       <div class="page-heading-actions">
-        <button
-          class="secondary-button"
-          type="button"
-          [attr.aria-label]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
-          [title]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
-          [disabled]="!library()?.isConfigured"
-          (click)="toggleMarkedForDeletion()"
-        >
-          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
-            <path d="M5 4h14v16l-7-4-7 4z" />
-          </svg>
-          {{ viewingMarkedForDeletion() ? 'All photos' : 'Marked' }}
-        </button>
+        @if (showingChecks()) {
         <button
           class="secondary-button"
           type="button"
@@ -113,6 +115,34 @@
           Duplicates
         </button>
         <button
+          class="secondary-button"
+          type="button"
+          aria-label="Reorganize library"
+          title="Reorganize library"
+          [disabled]="!library()?.isConfigured"
+          (click)="openReorganization()"
+        >
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M4 5h16M4 12h10M4 19h6" />
+            <path d="m17 10 3 2-3 2M13 17l-3 2 3 2" />
+          </svg>
+          Reorganize
+        </button>
+        } @else {
+        <button
+          class="secondary-button"
+          type="button"
+          [attr.aria-label]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
+          [title]="viewingMarkedForDeletion() ? 'Browse all photos' : 'View marked photos'"
+          [disabled]="!library()?.isConfigured"
+          (click)="toggleMarkedForDeletion()"
+        >
+          <svg class="button-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M5 4h14v16l-7-4-7 4z" />
+          </svg>
+          {{ viewingMarkedForDeletion() ? 'All photos' : 'Marked' }}
+        </button>
+        <button
           class="primary-button"
           type="button"
           aria-label="Scan library"
@@ -130,10 +160,11 @@
             Scan
           }
         </button>
+        }
       </div>
     </div>
 
-    @if (!library()?.isConfigured) {
+    @if (!showingChecks() && !library()?.isConfigured) {
       <section class="setup-notice" aria-labelledby="setup-title">
         <div class="notice-icon" aria-hidden="true">i</div>
         <div>
@@ -469,7 +500,7 @@
       </div>
     }
 
-    @if (scan(); as job) {
+    @if (!showingChecks() && scan(); as job) {
       <section class="scan-panel" aria-live="polite" aria-label="Library scan progress">
         <div class="scan-panel__main">
           <div class="scan-spinner" [class.scan-spinner--stopped]="job.status !== 'Running' && job.status !== 'Queued'" aria-hidden="true"></div>
@@ -504,6 +535,17 @@
       </section>
     }
 
+    @if (error()) {
+      <p class="error-banner" role="alert">{{ error() }}</p>
+    }
+    @if (libraryError()) {
+      <p class="error-banner" role="alert">{{ libraryError() }}</p>
+    }
+    @if (collectionActionError()) {
+      <p class="error-banner" role="alert">{{ collectionActionError() }}</p>
+    }
+
+    @if (showingChecks()) {
     @if (duplicateAnalysis(); as job) {
       <section
         class="scan-panel duplicate-analysis-panel"
@@ -626,12 +668,6 @@
       </section>
     }
 
-    @if (error()) {
-      <p class="error-banner" role="alert">{{ error() }}</p>
-    }
-    @if (libraryError()) {
-      <p class="error-banner" role="alert">{{ libraryError() }}</p>
-    }
     @if (duplicateError()) {
       <p class="error-banner" role="alert">{{ duplicateError() }}</p>
     }
@@ -641,10 +677,6 @@
     @if (peopleError()) {
       <p class="error-banner" role="alert">{{ peopleError() }}</p>
     }
-    @if (collectionActionError()) {
-      <p class="error-banner" role="alert">{{ collectionActionError() }}</p>
-    }
-
     @if (duplicateAnalysis()?.status === 'Completed' && duplicateSuggestions(); as result) {
       <details class="duplicate-review" aria-labelledby="duplicate-review-title">
         <summary>
@@ -1089,6 +1121,7 @@
         }
       </details>
     }
+    }
 
     @if (isPeopleDataRemovalOpen()) {
       <div class="dialog-backdrop">
@@ -1131,6 +1164,54 @@
       </div>
     }
 
+    @if (selectedPhoto(); as photo) {
+      <div class="dialog-backdrop lightbox-backdrop" (click)="closePhoto()">
+        <section
+          class="lightbox-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lightbox-title"
+          (click)="$event.stopPropagation()"
+        >
+          <div class="lightbox-toolbar">
+            <div>
+              <p class="eyebrow">Photo preview</p>
+              <h2 id="lightbox-title">{{ photo.fileName }}</h2>
+            </div>
+            <div class="lightbox-actions">
+              @if (photo.originalUrl) {
+                <a
+                  class="secondary-button"
+                  [href]="photo.originalUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open original file
+                </a>
+              }
+              <button class="secondary-button" type="button" (click)="closePhoto()">
+                Close
+              </button>
+            </div>
+          </div>
+          <div class="lightbox-image-container">
+            @if (getEnlargedPhotoUrl(photo); as imageUrl) {
+              <img [src]="imageUrl" [alt]="photo.fileName" />
+            } @else {
+              <p>This photo has no available preview.</p>
+            }
+          </div>
+          <p class="lightbox-path">
+            {{ photo.relativePath }}
+            @if (photo.width && photo.height) {
+              · {{ photo.width }} × {{ photo.height }}
+            }
+          </p>
+        </section>
+      </div>
+    }
+
+    @if (!showingChecks()) {
     <div class="collection-toolbar">
       <div>
         <h2>{{ viewingMarkedForDeletion() ? 'Marked for deletion' : 'All media' }}</h2>
@@ -1318,53 +1399,6 @@
       </div>
     }
 
-    @if (selectedPhoto(); as photo) {
-      <div class="dialog-backdrop lightbox-backdrop" (click)="closePhoto()">
-        <section
-          class="lightbox-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="lightbox-title"
-          (click)="$event.stopPropagation()"
-        >
-          <div class="lightbox-toolbar">
-            <div>
-              <p class="eyebrow">Photo preview</p>
-              <h2 id="lightbox-title">{{ photo.fileName }}</h2>
-            </div>
-            <div class="lightbox-actions">
-              @if (photo.originalUrl) {
-                <a
-                  class="secondary-button"
-                  [href]="photo.originalUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Open original file
-                </a>
-              }
-              <button class="secondary-button" type="button" (click)="closePhoto()">
-                Close
-              </button>
-            </div>
-          </div>
-          <div class="lightbox-image-container">
-            @if (getEnlargedPhotoUrl(photo); as imageUrl) {
-              <img [src]="imageUrl" [alt]="photo.fileName" />
-            } @else {
-              <p>This photo has no available preview.</p>
-            }
-          </div>
-          <p class="lightbox-path">
-            {{ photo.relativePath }}
-            @if (photo.width && photo.height) {
-              · {{ photo.width }} × {{ photo.height }}
-            }
-          </p>
-        </section>
-      </div>
-    }
-
     @if (photos()?.totalCount) {
       <nav class="pagination" aria-label="Photo pages">
         <button
@@ -1385,6 +1419,7 @@
           Next
         </button>
       </nav>
+    }
     }
   </section>
   }
